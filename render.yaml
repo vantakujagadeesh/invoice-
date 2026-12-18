@@ -1,11 +1,12 @@
-# Render blueprint: builds the Docker image and runs it as a web service.
-# The free plan is fine for the synthetic-invoice demo. Persistent disk keeps
-# the SQLite register across redeploys (free tier disks are ephemeral-free).
+# Render blueprint: builds the Docker image and runs it as a FREE web service.
+# Note: free instances have no persistent disk, so the SQLite register resets
+# on redeploy. That limitation is documented in README/VERIFICATION; it is
+# acceptable for the synthetic-data demo.
 services:
   - type: web
     name: invoice-check
     runtime: docker
-    plan: starter
+    plan: free
     healthCheckPath: /health
     envVars:
       - key: PORT
@@ -19,7 +20,3 @@ services:
       #   sync: false
       # - key: ALLOW_CLOUD_EXTRACTION
       #   value: "1"
-    disk:
-      name: register-data
-      mountPath: /app/data
-      sizeGB: 1

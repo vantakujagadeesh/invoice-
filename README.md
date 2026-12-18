@@ -161,10 +161,11 @@ python tests/run_samples.py        # runs every sample through the pipeline and 
 python -m pytest tests -q          # unit tests
 ```
 
-**Deploy.** A `Dockerfile` is included. It installs poppler and tesseract and runs gunicorn on `$PORT`.
-Free hosts such as Render or Fly.io can build it. **Free hosting is fine for a demo with synthetic
-invoices. It is not appropriate for real council invoices**, which contain personal and financial data.
-The register lives on the container's disk and is lost on redeploy. See QUESTIONS.md.
+**Deploy.** A `Dockerfile` and a `render.yaml` blueprint are included. Render's free web-service
+tier builds and runs it with poppler and tesseract installed, and `/health` for uptime checks.
+**Free hosting is fine for a demo with synthetic invoices. It is not appropriate for real council
+invoices**, which contain personal and financial data. On the free tier there is no persistent disk,
+so the SQLite register is lost on every redeploy. See QUESTIONS.md.
 
 **Layout**
 
