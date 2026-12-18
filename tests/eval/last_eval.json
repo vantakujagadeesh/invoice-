@@ -1,0 +1,412 @@
+{
+  "results": [
+    {
+      "file": "samples/01_clean_acme.pdf",
+      "skipped": false,
+      "expected_decision": "SAFE",
+      "got_decision": "SAFE",
+      "decision_ok": true,
+      "extraction_method": "text-layer",
+      "llm_available": false,
+      "fields": {
+        "vendor": {
+          "expected": "ACME Supplies Ltd",
+          "extracted": "ACME Supplies Ltd",
+          "match": true
+        },
+        "invoice_number": {
+          "expected": "INV-2026-0142",
+          "extracted": "INV-2026-0142",
+          "match": true
+        }
+      }
+    },
+    {
+      "file": "samples/02_slash_dates_eur.pdf",
+      "skipped": false,
+      "expected_decision": "REVIEW",
+      "got_decision": "REVIEW",
+      "decision_ok": true,
+      "extraction_method": "text-layer",
+      "llm_available": false,
+      "fields": {
+        "vendor": {
+          "expected": "Northwind Traders GmbH",
+          "extracted": "Northwind Traders GmbH",
+          "match": true
+        },
+        "invoice_number": {
+          "expected": "NW/7731",
+          "extracted": "NW/7731",
+          "match": true
+        }
+      }
+    },
+    {
+      "file": "samples/03_total_mismatch.pdf",
+      "skipped": false,
+      "expected_decision": "REVIEW",
+      "got_decision": "REVIEW",
+      "decision_ok": true,
+      "extraction_method": "text-layer",
+      "llm_available": false,
+      "fields": {
+        "vendor": {
+          "expected": "Blue Harbour Print Co",
+          "extracted": "Blue Harbour Print Co",
+          "match": true
+        },
+        "invoice_number": {
+          "expected": "BH-0088",
+          "extracted": "BH-0088",
+          "match": true
+        }
+      }
+    },
+    {
+      "file": "samples/04_no_invoice_number.pdf",
+      "skipped": false,
+      "expected_decision": "REVIEW",
+      "got_decision": "REVIEW",
+      "decision_ok": true,
+      "extraction_method": "text-layer",
+      "llm_available": false,
+      "fields": {
+        "vendor": {
+          "expected": "Quill & Stone Stationers",
+          "extracted": "Quill & Stone Stationers",
+          "match": true
+        },
+        "invoice_number": {
+          "expected": null,
+          "extracted": null,
+          "match": null
+        }
+      }
+    },
+    {
+      "file": "samples/05_gst_india.pdf",
+      "skipped": false,
+      "expected_decision": "SAFE",
+      "got_decision": "SAFE",
+      "decision_ok": true,
+      "extraction_method": "text-layer",
+      "llm_available": false,
+      "fields": {
+        "vendor": {
+          "expected": "Sunrise Stationers Pvt Ltd",
+          "extracted": "Sunrise Stationers Pvt Ltd",
+          "match": true
+        },
+        "invoice_number": {
+          "expected": "SS/2026/0455",
+          "extracted": "SS/2026/0455",
+          "match": true
+        }
+      }
+    },
+    {
+      "file": "samples/06_shipping_not_itemised.pdf",
+      "skipped": false,
+      "expected_decision": "REVIEW",
+      "got_decision": "REVIEW",
+      "decision_ok": true,
+      "extraction_method": "text-layer",
+      "llm_available": false,
+      "fields": {
+        "vendor": {
+          "expected": "Harbour Office Supplies",
+          "extracted": "Harbour Office Supplies",
+          "match": true
+        },
+        "invoice_number": {
+          "expected": "HOS-5521",
+          "extracted": "HOS-5521",
+          "match": true
+        }
+      }
+    },
+    {
+      "file": "samples/07_line_arithmetic_wrong.pdf",
+      "skipped": false,
+      "expected_decision": "REVIEW",
+      "got_decision": "REVIEW",
+      "decision_ok": true,
+      "extraction_method": "text-layer",
+      "llm_available": false,
+      "fields": {
+        "vendor": {
+          "expected": "Acorn Facilities Ltd",
+          "extracted": "Acorn Facilities Ltd",
+          "match": true
+        },
+        "invoice_number": {
+          "expected": "AF-1190",
+          "extracted": "AF-1190",
+          "match": true
+        }
+      }
+    },
+    {
+      "file": "samples/08_duplicate_of_01.pdf",
+      "skipped": false,
+      "expected_decision": "HOLD",
+      "got_decision": "HOLD",
+      "decision_ok": true,
+      "extraction_method": "text-layer",
+      "llm_available": false,
+      "fields": {
+        "vendor": {
+          "expected": "ACME Supplies Ltd",
+          "extracted": "ACME Supplies Ltd",
+          "match": true
+        },
+        "invoice_number": {
+          "expected": "INV 2026 0142",
+          "extracted": "INV 2026 0142",
+          "match": true
+        }
+      }
+    },
+    {
+      "file": "samples/09_scan_of_01.pdf",
+      "skipped": false,
+      "expected_decision": "HOLD",
+      "got_decision": "HOLD",
+      "decision_ok": true,
+      "extraction_method": "ocr",
+      "llm_available": false,
+      "fields": {
+        "vendor": {
+          "expected": "ACME Supplies Ltd",
+          "extracted": "ACME Supplies Ltd",
+          "match": true
+        },
+        "invoice_number": {
+          "expected": "INV-2026-0142",
+          "extracted": "INV-2026-0142",
+          "match": true
+        }
+      }
+    },
+    {
+      "file": "samples/10_vat_no_subtotal.pdf",
+      "skipped": false,
+      "expected_decision": "SAFE",
+      "got_decision": "SAFE",
+      "decision_ok": true,
+      "extraction_method": "text-layer",
+      "llm_available": false,
+      "fields": {
+        "vendor": {
+          "expected": "Lakeside Catering Co",
+          "extracted": "Lakeside Catering Co",
+          "match": true
+        },
+        "invoice_number": {
+          "expected": "LC-2026-77",
+          "extracted": "LC-2026-77",
+          "match": true
+        }
+      }
+    },
+    {
+      "file": "samples/11_degraded_scan_of_01.pdf",
+      "skipped": false,
+      "expected_decision": "REVIEW",
+      "got_decision": "REVIEW",
+      "decision_ok": true,
+      "extraction_method": "ocr",
+      "llm_available": false,
+      "fields": {
+        "vendor": {
+          "expected": null,
+          "extracted": "vids ; \u2018 ry bs t Hive Pa . f it 7 - + O80 : \u2018 Tet E. ae 4 rita \u2018 ' ry #4 \u201c",
+          "match": null
+        },
+        "invoice_number": {
+          "expected": null,
+          "extracted": null,
+          "match": null
+        }
+      }
+    },
+    {
+      "file": "samples/12_multipage_table.pdf",
+      "skipped": false,
+      "expected_decision": "SAFE",
+      "got_decision": "SAFE",
+      "decision_ok": true,
+      "extraction_method": "text-layer",
+      "llm_available": false,
+      "fields": {
+        "vendor": {
+          "expected": "PageSpan Supplies Ltd",
+          "extracted": "Description",
+          "match": false
+        },
+        "invoice_number": {
+          "expected": "PSL-2026-0001",
+          "extracted": "PSL-2026-0001",
+          "match": true
+        }
+      }
+    },
+    {
+      "file": "samples/13_columns_different_order.pdf",
+      "skipped": false,
+      "expected_decision": "REVIEW",
+      "got_decision": "REVIEW",
+      "decision_ok": true,
+      "extraction_method": "text-layer",
+      "llm_available": false,
+      "fields": {
+        "vendor": {
+          "expected": "ReOrder Stationery Co",
+          "extracted": "ReOrder Stationery Co",
+          "match": true
+        },
+        "invoice_number": {
+          "expected": "RO-2026-0055",
+          "extracted": "RO-2026-0055",
+          "match": true
+        }
+      }
+    },
+    {
+      "file": "samples/14_credit_note.pdf",
+      "skipped": false,
+      "expected_decision": "REVIEW",
+      "got_decision": "REVIEW",
+      "decision_ok": true,
+      "extraction_method": "text-layer",
+      "llm_available": false,
+      "fields": {
+        "vendor": {
+          "expected": "BlueSky Printers Ltd",
+          "extracted": "BlueSky Printers Ltd",
+          "match": true
+        },
+        "invoice_number": {
+          "expected": "CN-2026-0007",
+          "extracted": "CN-2026-0007",
+          "match": true
+        }
+      }
+    },
+    {
+      "file": "samples/15_shipping_in_table.pdf",
+      "skipped": false,
+      "expected_decision": "REVIEW",
+      "got_decision": "REVIEW",
+      "decision_ok": true,
+      "extraction_method": "text-layer",
+      "llm_available": false,
+      "fields": {
+        "vendor": {
+          "expected": "Swift Logistics Co",
+          "extracted": "Swift Logistics Co",
+          "match": true
+        },
+        "invoice_number": {
+          "expected": "SL-2026-0088",
+          "extracted": "SL-2026-0088",
+          "match": true
+        }
+      }
+    },
+    {
+      "file": "samples/16_gst_india_v2.pdf",
+      "skipped": false,
+      "expected_decision": "SAFE",
+      "got_decision": "SAFE",
+      "decision_ok": true,
+      "extraction_method": "text-layer",
+      "llm_available": false,
+      "fields": {
+        "vendor": {
+          "expected": "Apex Tech Solutions Pvt Ltd",
+          "extracted": "Apex Tech Solutions Pvt Ltd",
+          "match": true
+        },
+        "invoice_number": {
+          "expected": "ATS/2026/0199",
+          "extracted": "ATS/2026/0199",
+          "match": true
+        }
+      }
+    },
+    {
+      "file": "samples/17_european_comma_decimal.pdf",
+      "skipped": false,
+      "expected_decision": "REVIEW",
+      "got_decision": "REVIEW",
+      "decision_ok": true,
+      "extraction_method": "text-layer",
+      "llm_available": false,
+      "fields": {
+        "vendor": {
+          "expected": "Eurodruck GmbH",
+          "extracted": "Eurodruck GmbH",
+          "match": true
+        },
+        "invoice_number": {
+          "expected": "ED-2026-0442",
+          "extracted": "ED-2026-0442",
+          "match": true
+        }
+      }
+    },
+    {
+      "file": "samples/18_rotated_text.pdf",
+      "skipped": false,
+      "expected_decision": "REVIEW",
+      "got_decision": "REVIEW",
+      "decision_ok": true,
+      "extraction_method": "ocr",
+      "llm_available": false,
+      "fields": {
+        "vendor": {
+          "expected": null,
+          "extracted": "ay",
+          "match": null
+        },
+        "invoice_number": {
+          "expected": null,
+          "extracted": null,
+          "match": null
+        }
+      }
+    },
+    {
+      "file": "samples/19_handwritten_style.pdf",
+      "skipped": false,
+      "expected_decision": "REVIEW",
+      "got_decision": "REVIEW",
+      "decision_ok": true,
+      "extraction_method": "text-layer",
+      "llm_available": false,
+      "fields": {
+        "vendor": {
+          "expected": "Typewrite Office Supplies",
+          "extracted": "TYPEWRITE OFFICE SUPPLIES",
+          "match": true
+        },
+        "invoice_number": {
+          "expected": "TWS-2026-0033",
+          "extracted": "TWS-2026-0033",
+          "match": true
+        }
+      }
+    }
+  ],
+  "stats": {
+    "rules": {
+      "tp": 32,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.9696969696969697,
+      "recall": 1.0
+    }
+  }
+}

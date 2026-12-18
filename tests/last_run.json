@@ -1,0 +1,411 @@
+[
+  {
+    "file": "01_clean_acme.pdf",
+    "expected": "SAFE",
+    "got": "SAFE",
+    "pass": true,
+    "method": "text-layer",
+    "why_expected": "clean invoice, all arithmetic consistent",
+    "non_safe_checks": [],
+    "fields": {
+      "vendor": "ACME Supplies Ltd",
+      "invoice_number": "INV-2026-0142",
+      "invoice_date": "2026-11-03",
+      "due_date": "2026-12-03",
+      "subtotal": "541.00",
+      "total": "595.10",
+      "tax": "54.10",
+      "currency": "USD"
+    }
+  },
+  {
+    "file": "02_slash_dates_eur.pdf",
+    "expected": "REVIEW",
+    "got": "REVIEW",
+    "pass": true,
+    "method": "text-layer",
+    "why_expected": "05/03/2026 is ambiguous day/month",
+    "non_safe_checks": [
+      "Invoice date reads as 2026-03-05 (assumed DMY), but could also be day/month swapped."
+    ],
+    "fields": {
+      "vendor": "Northwind Traders GmbH",
+      "invoice_number": "NW/7731",
+      "invoice_date": "2026-03-05",
+      "due_date": "2026-04-04",
+      "subtotal": "420.00",
+      "total": "499.80",
+      "tax": "79.80",
+      "currency": "EUR"
+    }
+  },
+  {
+    "file": "03_total_mismatch.pdf",
+    "expected": "REVIEW",
+    "got": "REVIEW",
+    "pass": true,
+    "method": "text-layer",
+    "why_expected": "subtotal 1000 + VAT 230 = 1230, total shows 1250",
+    "non_safe_checks": [
+      "Subtotal 1000.00 + tax 230.00 = 1230.00, but total shows 1250.00. Discounts, shipping or extra charges may be missing."
+    ],
+    "fields": {
+      "vendor": "Blue Harbour Print Co",
+      "invoice_number": "BH-0088",
+      "invoice_date": "2026-10-20",
+      "due_date": "2026-11-19",
+      "subtotal": "1000.00",
+      "total": "1250.00",
+      "tax": "230.00",
+      "currency": "USD"
+    }
+  },
+  {
+    "file": "04_no_invoice_number.pdf",
+    "expected": "REVIEW",
+    "got": "REVIEW",
+    "pass": true,
+    "method": "text-layer",
+    "why_expected": "no invoice number, so duplicate check cannot run",
+    "non_safe_checks": [
+      "Invoice number not found. Duplicate check cannot run."
+    ],
+    "fields": {
+      "vendor": "Quill & Stone Stationers",
+      "invoice_number": null,
+      "invoice_date": "2026-12-12",
+      "due_date": null,
+      "subtotal": "149.00",
+      "total": "160.92",
+      "tax": "11.92",
+      "currency": "USD"
+    }
+  },
+  {
+    "file": "05_gst_india.pdf",
+    "expected": "SAFE",
+    "got": "SAFE",
+    "pass": true,
+    "method": "text-layer",
+    "why_expected": "two tax lines (CGST+SGST) sum to 1800; INR",
+    "non_safe_checks": [],
+    "fields": {
+      "vendor": "Sunrise Stationers Pvt Ltd",
+      "invoice_number": "SS/2026/0455",
+      "invoice_date": "2026-11-15",
+      "due_date": null,
+      "subtotal": "10000.00",
+      "total": "11800.00",
+      "tax": "1800.00",
+      "currency": "INR"
+    }
+  },
+  {
+    "file": "06_shipping_not_itemised.pdf",
+    "expected": "REVIEW",
+    "got": "REVIEW",
+    "pass": true,
+    "method": "text-layer",
+    "why_expected": "shipping sits between subtotal and total; 154+15.40 != 187.90",
+    "non_safe_checks": [
+      "Subtotal 154.00 + tax 15.40 = 169.40, but total shows 187.90. Discounts, shipping or extra charges may be missing."
+    ],
+    "fields": {
+      "vendor": "Harbour Office Supplies",
+      "invoice_number": "HOS-5521",
+      "invoice_date": "2026-09-30",
+      "due_date": "2026-10-30",
+      "subtotal": "154.00",
+      "total": "187.90",
+      "tax": "15.40",
+      "currency": "USD"
+    }
+  },
+  {
+    "file": "07_line_arithmetic_wrong.pdf",
+    "expected": "REVIEW",
+    "got": "REVIEW",
+    "pass": true,
+    "method": "text-layer",
+    "why_expected": "3 x 40.00 shown as 130.00",
+    "non_safe_checks": [
+      "Quantity \u00d7 price does not match line amount: \u201cCleaning service, November\u201d: 3 \u00d7 40.00 = 120.00, shown 130.00"
+    ],
+    "fields": {
+      "vendor": "Acorn Facilities Ltd",
+      "invoice_number": "AF-1190",
+      "invoice_date": "2026-12-01",
+      "due_date": "2026-12-31",
+      "subtotal": "190.00",
+      "total": "209.00",
+      "tax": "19.00",
+      "currency": "USD"
+    }
+  },
+  {
+    "file": "08_duplicate_of_01.pdf",
+    "expected": "HOLD",
+    "got": "HOLD",
+    "pass": true,
+    "method": "text-layer",
+    "why_expected": "same vendor and invoice number as 01, different file",
+    "non_safe_checks": [
+      "Same vendor and invoice number already processed (file 2026-12-18 09:22 UTC, total 595.10 USD). Check before paying."
+    ],
+    "fields": {
+      "vendor": "ACME Supplies Ltd",
+      "invoice_number": "INV 2026 0142",
+      "invoice_date": "2026-11-03",
+      "due_date": "2026-12-03",
+      "subtotal": "541.00",
+      "total": "595.10",
+      "tax": "54.10",
+      "currency": "USD"
+    }
+  },
+  {
+    "file": "09_scan_of_01.pdf",
+    "expected": "HOLD",
+    "got": "HOLD",
+    "pass": true,
+    "method": "ocr",
+    "why_expected": "scan of 01 (OCR): should match 01 and hold as duplicate",
+    "non_safe_checks": [
+      "Same vendor and invoice number already processed (file 2026-12-18 09:22 UTC, total 595.10 USD). Check before paying."
+    ],
+    "fields": {
+      "vendor": "ACME Supplies Ltd",
+      "invoice_number": "INV-2026-0142",
+      "invoice_date": "2026-11-03",
+      "due_date": "2026-12-03",
+      "subtotal": "541.00",
+      "total": "595.10",
+      "tax": "54.10",
+      "currency": "USD"
+    }
+  },
+  {
+    "file": "10_vat_no_subtotal.pdf",
+    "expected": "SAFE",
+    "got": "SAFE",
+    "pass": true,
+    "method": "text-layer",
+    "why_expected": "no subtotal line; items 500 + VAT 100 = total 600",
+    "non_safe_checks": [],
+    "fields": {
+      "vendor": "Lakeside Catering Co",
+      "invoice_number": "LC-2026-77",
+      "invoice_date": "2026-08-14",
+      "due_date": null,
+      "subtotal": null,
+      "total": "600.00",
+      "tax": "100.00",
+      "currency": "GBP"
+    }
+  },
+  {
+    "file": "11_degraded_scan_of_01.pdf",
+    "expected": "REVIEW",
+    "got": "REVIEW",
+    "pass": true,
+    "method": "ocr",
+    "why_expected": "poor scan: OCR unreadable, must never pass as SAFE",
+    "non_safe_checks": [
+      "The scan is too poor to read reliably (text quality 18%). Process by hand.",
+      "Invoice number not found. Duplicate check cannot run.",
+      "Invoice date not found or not readable.",
+      "Total amount not found.",
+      "More than one currency appears (EUR,GBP,USD).",
+      "No line items could be read. Totals cannot be cross-checked.",
+      "154 line(s) look like items but could not be read, e.g. vids ; \u2018 ry bs t Hive Pa . f it 7 - + O80 : \u2018 Tet E. ae 4 ri | - 54, Paar 4: 95-28. eae) \u201c . say ro Sant 4:46 . eels * 7 . "
+    ],
+    "fields": {
+      "vendor": "vids ; \u2018 ry bs t Hive Pa . f it 7 - + O80 : \u2018 Tet E. ae 4 rita \u2018 ' ry #4 \u201c",
+      "invoice_number": null,
+      "invoice_date": null,
+      "due_date": null,
+      "subtotal": null,
+      "total": null,
+      "tax": "8",
+      "currency": "MIXED:EUR,GBP,USD"
+    }
+  },
+  {
+    "file": "12_multipage_table.pdf",
+    "expected": "SAFE",
+    "got": "SAFE",
+    "pass": true,
+    "method": "text-layer",
+    "why_expected": "two-page invoice, 12 items at 100.00 each; subtotal+tax=total",
+    "non_safe_checks": [],
+    "fields": {
+      "vendor": "Description",
+      "invoice_number": "PSL-2026-0001",
+      "invoice_date": "2026-10-05",
+      "due_date": "2026-11-04",
+      "subtotal": "1200.00",
+      "total": "1320.00",
+      "tax": "120.00",
+      "currency": "USD"
+    }
+  },
+  {
+    "file": "13_columns_different_order.pdf",
+    "expected": "REVIEW",
+    "got": "REVIEW",
+    "pass": true,
+    "method": "text-layer",
+    "why_expected": "non-standard column order; rule parser can't read line items",
+    "non_safe_checks": [
+      "Quantity \u00d7 price does not match line amount: \u201cMarker set\u201d: 24.00 \u00d7 2 = 48.00, shown 12.00",
+      "Line items sum to 87.00 but subtotal shows 99.00."
+    ],
+    "fields": {
+      "vendor": "ReOrder Stationery Co",
+      "invoice_number": "RO-2026-0055",
+      "invoice_date": "2026-07-15",
+      "due_date": "2026-08-14",
+      "subtotal": "99.00",
+      "total": "108.90",
+      "tax": "9.90",
+      "currency": "USD"
+    }
+  },
+  {
+    "file": "14_credit_note.pdf",
+    "expected": "REVIEW",
+    "got": "REVIEW",
+    "pass": true,
+    "method": "text-layer",
+    "why_expected": "negative total on credit note triggers REVIEW",
+    "non_safe_checks": [
+      "Total is -354.00. Credit notes and zero totals need a human."
+    ],
+    "fields": {
+      "vendor": "BlueSky Printers Ltd",
+      "invoice_number": "CN-2026-0007",
+      "invoice_date": "2026-09-10",
+      "due_date": null,
+      "subtotal": "-300.00",
+      "total": "-354.00",
+      "tax": "-54.00",
+      "currency": "USD"
+    }
+  },
+  {
+    "file": "15_shipping_in_table.pdf",
+    "expected": "REVIEW",
+    "got": "REVIEW",
+    "pass": true,
+    "method": "text-layer",
+    "why_expected": "shipping as line item; subtotal+tax may not match rule-parsed items",
+    "non_safe_checks": [
+      "Line items sum to 90.00 but subtotal shows 115.00."
+    ],
+    "fields": {
+      "vendor": "Swift Logistics Co",
+      "invoice_number": "SL-2026-0088",
+      "invoice_date": "2026-11-20",
+      "due_date": "2026-12-20",
+      "subtotal": "115.00",
+      "total": "126.50",
+      "tax": "11.50",
+      "currency": "USD"
+    }
+  },
+  {
+    "file": "16_gst_india_v2.pdf",
+    "expected": "SAFE",
+    "got": "SAFE",
+    "pass": true,
+    "method": "text-layer",
+    "why_expected": "IGST single-rate invoice; taxable value + IGST = total",
+    "non_safe_checks": [],
+    "fields": {
+      "vendor": "Apex Tech Solutions Pvt Ltd",
+      "invoice_number": "ATS/2026/0199",
+      "invoice_date": "2026-11-15",
+      "due_date": null,
+      "subtotal": "14000.00",
+      "total": "16520.00",
+      "tax": "2520.00",
+      "currency": "INR"
+    }
+  },
+  {
+    "file": "17_european_comma_decimal.pdf",
+    "expected": "REVIEW",
+    "got": "REVIEW",
+    "pass": true,
+    "method": "text-layer",
+    "why_expected": "comma decimal separators not parseable by rule engine",
+    "non_safe_checks": [
+      "Total amount not found.",
+      "4 line(s) look like items but could not be read, e.g. Invoice No: ED-2026-0442 | Rechnungsdatum / Invoice Date: 2026-08-20"
+    ],
+    "fields": {
+      "vendor": "Eurodruck GmbH",
+      "invoice_number": "ED-2026-0442",
+      "invoice_date": "2026-08-20",
+      "due_date": "2026-09-19",
+      "subtotal": null,
+      "total": null,
+      "tax": null,
+      "currency": "EUR"
+    }
+  },
+  {
+    "file": "18_rotated_text.pdf",
+    "expected": "REVIEW",
+    "got": "REVIEW",
+    "pass": true,
+    "method": "ocr",
+    "why_expected": "90-degree rotated page; OCR or no text layer means poor reading",
+    "non_safe_checks": [
+      "The scan is too poor to read reliably (text quality 12%). Process by hand.",
+      "Invoice number not found. Duplicate check cannot run.",
+      "Invoice date not found or not readable.",
+      "Total amount not found.",
+      "Currency not found.",
+      "No line items could be read. Totals cannot be cross-checked.",
+      "1 line(s) look like items but could not be read, e.g. 1o)"
+    ],
+    "fields": {
+      "vendor": "ay",
+      "invoice_number": null,
+      "invoice_date": null,
+      "due_date": null,
+      "subtotal": null,
+      "total": null,
+      "tax": null,
+      "currency": null
+    }
+  },
+  {
+    "file": "19_handwritten_style.pdf",
+    "expected": "REVIEW",
+    "got": "REVIEW",
+    "pass": true,
+    "method": "text-layer",
+    "why_expected": "typewriter font, no grid; line items may not parse correctly",
+    "non_safe_checks": [
+      "Quantity \u00d7 price does not match line amount: \u201cIndex tabs assorted\u201d: 5 \u00d7 4.50 = 22.50, shown 25.00"
+    ],
+    "fields": {
+      "vendor": "TYPEWRITE OFFICE SUPPLIES",
+      "invoice_number": "TWS-2026-0033",
+      "invoice_date": "2026-10-01",
+      "due_date": null,
+      "subtotal": "241.00",
+      "total": "260.28",
+      "tax": "19.28",
+      "currency": "USD"
+    }
+  },
+  {
+    "file": "01 re-uploaded (identical bytes)",
+    "expected": "SAFE (stored result)",
+    "got": "SAFE",
+    "pass": true
+  }
+]

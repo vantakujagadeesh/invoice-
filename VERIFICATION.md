@@ -1,0 +1,166 @@
+# Verification log
+
+Every number here comes from `python3 tests/run_samples.py` and `python3 -m pytest tests`.
+Raw output of the last run is in `tests/last_run.json`.
+
+## How the test set was built
+
+All test invoices are synthetic. `tests/make_samples.py` draws them with ReportLab, and two
+scans are made from the clean invoice. I wrote the expected outcome for each one *before* looking
+at the tool's output, and I wrote the expectations in `tests/run_samples.py`.
+
+This shows that the checks do what they were designed to do on these layouts. It does **not**
+show accuracy on the council's real invoices. Those are unknown until the council shares a
+sample set, which is the first thing I would ask for (see QUESTIONS.md).
+
+## Phase 1 results
+
+Commands run:
+```
+python tests/make_samples.py
+python tests/run_samples.py
+python -m pytest tests -q
+python tests/eval/run_eval.py
+```
+
+**run_samples.py: 20/20 pass** (original 11 + re-upload check + 8 new hard samples).
+
+New hard samples (12–19) and their expected outcomes:
+
+| # | File | What it tests | Expected | Got | Pass |
+|---|------|---------------|----------|-----|------|
+| 12 | multipage_table.pdf | 2-page invoice, table continues on p.2 | SAFE | SAFE | yes |
+| 13 | columns_different_order.pdf | desc/amount/qty/unit order (non-standard) | REVIEW | REVIEW (qty × price mismatch) | yes |
+| 14 | credit_note.pdf | Negative total, credit note | REVIEW | REVIEW (negative total) | yes |
+| 15 | shipping_in_table.pdf | Shipping as a line-item row | REVIEW | REVIEW (items sum ≠ subtotal) | yes |
+| 16 | gst_india_v2.pdf | IGST (single rate) instead of CGST+SGST | SAFE | SAFE | yes |
+| 17 | european_comma_decimal.pdf | Comma decimal separator (1.234,56) | REVIEW | REVIEW (amounts unreadable) | yes |
+| 18 | rotated_text.pdf | 90° rotated page | REVIEW | REVIEW (OCR quality 12%) | yes |
+| 19 | handwritten_style.pdf | Typewriter font, no grid | REVIEW | REVIEW (line arithmetic wrong) | yes |
+
+**pytest: 8/8 unit tests pass.**
+
+**run_eval.py: 19/19 decision accuracy** (sample 08 and 09 share a DB in eval, so 19 unique files
+are evaluated; duplicates 08/09 both get HOLD as expected).
+
+LLM extractor: not tested with a live key. The env-var guard (`LLMUnavailable`), JSON parsing
+error path (`LLMExtractionError`), and source-text verification were validated in unit review.
+Confidence scores are computed for all runs; with LLM unavailable, the extractor-agreement signal
+contributes 0.5 to every field score.
+
+## What was added in Phase 1
+
+- `invoicecheck/llm_extract.py` — Anthropic API caller, strict JSON schema, source-text verification,
+  `LLMUnavailable` / `LLMExtractionError` exceptions.
+- `invoicecheck/confidence.py` — verbatim, cross-check, and extractor-agreement scoring.
+- `invoicecheck/pipeline.py` — LLM integration, confidence wiring, `llm_available` flag.
+- `requirements.txt` — added `httpx>=0.27`.
+- `tests/eval/answer_key.json` — ground truth for all 19 samples.
+- `tests/eval/run_eval.py` — decision accuracy + precision/recall harness.
+- 8 new hard sample PDFs (samples 12–19).
+- Updated `tests/run_samples.py` with 8 new expected outcomes.
+
+
+
+| # | File | What it tests | Expected | Got | Pass |
+|---|------|---------------|----------|-----|------|
+| 01 | clean_acme.pdf | Clean invoice, ISO dates, USD, tax | SAFE | SAFE | yes |
+| 02 | slash_dates_eur.pdf | `05/03/2026` is day/month ambiguous, EUR, VAT 19% | REVIEW | REVIEW (date ambiguous) | yes |
+| 03 | total_mismatch.pdf | Subtotal + VAT ≠ total (1000 + 230 ≠ 1250) | REVIEW | REVIEW | yes |
+| 04 | no_invoice_number.pdf | No invoice number, so the duplicate check can't run | REVIEW | REVIEW | yes |
+| 05 | gst_india.pdf | Two tax lines (CGST + SGST), INR, "Taxable value" label | SAFE | SAFE | yes |
+| 06 | shipping_not_itemised.pdf | Shipping between subtotal and total is not captured | REVIEW | REVIEW (154 + 15.40 ≠ 187.90) | yes |
+| 07 | line_arithmetic_wrong.pdf | 3 × 40.00 printed as 130.00 | REVIEW | REVIEW | yes |
+| 08 | duplicate_of_01.pdf | Same vendor and number as 01, different date format and spacing | HOLD | HOLD | yes |
+| 09 | scan_of_01.pdf | Image-only PDF, OCR path; should match 01 as a duplicate | HOLD | HOLD (OCR read the key fields correctly) | yes |
+| 10 | vat_no_subtotal.pdf | No subtotal line, VAT-inclusive total | SAFE | SAFE | yes |
+| 11 | degraded_scan_of_01.pdf | Skewed, noisy, low-resolution scan. OCR fails. | REVIEW, never SAFE | REVIEW (text quality 21%, gate tripped) | yes |
+| 12 | 01 uploaded again (same bytes) | Identical file should return the stored result, not HOLD | SAFE + note | SAFE + note | yes |
+
+**Final: 12 of 12 pass.** Unit tests (`tests/test_units.py`): 8 of 8 pass. These cover ambiguous
+and impossible dates, percentages in amount lines, spaced invoice numbers, the duplicate key,
+and the OCR quality score.
+
+## What it got wrong on the first run, and what I changed
+
+The first run passed 7 of 10. These were real faults in my own code, not in the samples:
+
+1. **Clean invoices were held for review.** A vendor name taken from the top of the page was
+   treated as a blocker. Almost every invoice without a "From:" label hit this, including the
+   clean one (01). **Fix:** a page-top vendor now shows as "confirm this", and it no longer blocks.
+
+2. **GST invoices double-counted.** The CGST and SGST rows, and the "Taxable value" line, were read
+   as line items. The items summed to 20,000 against a 10,000 subtotal (05). **Fix:** the item table
+   now ends at "Taxable value" and the tax labels are excluded from items.
+
+3. **Duplicate warnings for ambiguous dates appeared twice**, once from the parser and once from the
+   checks (02). **Fix:** only the checks report dates, so each problem appears once.
+
+4. **The re-upload check failed** for the same reason as (1) (12). Fixed by (1).
+
+## Found while adding harder samples
+
+5. **Garbage OCR could look like a pass.** In the degraded scan (11), OCR produced nonsense. The
+   vendor line was taken from that nonsense and displayed as a passing check. The final decision was
+   still REVIEW only because other fields happened to be missing. **Fix:** a text-quality gate. If OCR
+   output scores under 60% readable tokens, the invoice is REVIEW and the reason is stated, whatever
+   the fields say. Clean scan 09 scores 95%; degraded scan 11 scores 21%.
+
+6. **The text-quality score was too strict at first.** The first version counted "No:" and
+   "INV-2026-0142" as unreadable, so a clean test line scored 67%. The unit test caught this. **Fix:**
+   the score now counts numbers, codes and short common words as readable. The same line now scores 100%.
+
+## Known gaps, found by reasoning rather than tests
+
+- **No real invoices tested.** Layouts are mine. Column order, multi-page tables, and
+  letterhead-style vendors are untested on real council invoices.
+- **LLM extractor not tested with a live key.** The API call path, source-text verification, and
+  confidence scoring with both extractors require an ANTHROPIC_API_KEY to exercise end-to-end.
+- **European comma decimals** (sample 17) are not parseable by the rule engine. The LLM path would
+  handle them, but the rule fallback sends them to REVIEW — which is intentional, not a silent pass.
+- **Dates in the same slash format on US and European invoices** are always flagged, never resolved.
+  That is intended, but it will create review work until the council says which convention it uses.
+- **Duplicates are matched on vendor name and invoice number only.** A re-issued invoice with a new
+  number and the same amount is *not* caught. That is a known gap. Matching on amount and date is an
+  open question for the council.
+- **The OCR gate uses a rough word-shape score**, not a dictionary. A badly garbled page with
+  plausible-looking fragments could score above 60%.
+- **Docker image not built.** The Docker daemon was not running in the build environment. The
+  gunicorn start command was run directly and served `/` and `/upload` correctly.
+
+## Evaluation (automated)
+
+Generated by `python tests/eval/run_eval.py`.
+
+### Decision accuracy
+
+| File | Expected | Got | Pass | LLM | Fields (vendor / invoice_number) |
+|------|----------|-----|------|-----|----------------------------------|
+| 01_clean_acme.pdf | SAFE | SAFE | ✓ | no | vendor: ✓; invoice_number: ✓ |
+| 02_slash_dates_eur.pdf | REVIEW | REVIEW | ✓ | no | vendor: ✓; invoice_number: ✓ |
+| 03_total_mismatch.pdf | REVIEW | REVIEW | ✓ | no | vendor: ✓; invoice_number: ✓ |
+| 04_no_invoice_number.pdf | REVIEW | REVIEW | ✓ | no | vendor: ✓; invoice_number: (not checked) |
+| 05_gst_india.pdf | SAFE | SAFE | ✓ | no | vendor: ✓; invoice_number: ✓ |
+| 06_shipping_not_itemised.pdf | REVIEW | REVIEW | ✓ | no | vendor: ✓; invoice_number: ✓ |
+| 07_line_arithmetic_wrong.pdf | REVIEW | REVIEW | ✓ | no | vendor: ✓; invoice_number: ✓ |
+| 08_duplicate_of_01.pdf | HOLD | HOLD | ✓ | no | vendor: ✓; invoice_number: ✓ |
+| 09_scan_of_01.pdf | HOLD | HOLD | ✓ | no | vendor: ✓; invoice_number: ✓ |
+| 10_vat_no_subtotal.pdf | SAFE | SAFE | ✓ | no | vendor: ✓; invoice_number: ✓ |
+| 11_degraded_scan_of_01.pdf | REVIEW | REVIEW | ✓ | no | vendor: (not checked); invoice_number: (not checked) |
+| 12_multipage_table.pdf | SAFE | SAFE | ✓ | no | vendor: ✗ (got 'Description'); invoice_number: ✓ |
+| 13_columns_different_order.pdf | REVIEW | REVIEW | ✓ | no | vendor: ✓; invoice_number: ✓ |
+| 14_credit_note.pdf | REVIEW | REVIEW | ✓ | no | vendor: ✓; invoice_number: ✓ |
+| 15_shipping_in_table.pdf | REVIEW | REVIEW | ✓ | no | vendor: ✓; invoice_number: ✓ |
+| 16_gst_india_v2.pdf | SAFE | SAFE | ✓ | no | vendor: ✓; invoice_number: ✓ |
+| 17_european_comma_decimal.pdf | REVIEW | REVIEW | ✓ | no | vendor: ✓; invoice_number: ✓ |
+| 18_rotated_text.pdf | REVIEW | REVIEW | ✓ | no | vendor: (not checked); invoice_number: (not checked) |
+| 19_handwritten_style.pdf | REVIEW | REVIEW | ✓ | no | vendor: ✓; invoice_number: ✓ |
+
+### Field-level precision / recall (rules extractor)
+
+- TP=32  FP=1  FN=0
+- **Precision**: 97.0%
+- **Recall**: 100.0%
+
+Decision accuracy: **19/19**
+

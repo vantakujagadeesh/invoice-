@@ -1,0 +1,170 @@
+# Invoice check: <your name>
+
+## The problem, in my words
+
+The council's accounts team receives hundreds of supplier invoices a week as PDFs and scans. Clerks
+retype them into the payment system. Mistakes get through, and last month one invoice was paid twice.
+
+So the job is not "read invoices with AI". The real job is to stop two things: a wrong amount or
+vendor going into payment, and the same invoice going into payment twice. A clerk should be able to
+see, for each invoice, whether it can be approved as is or needs a person to look.
+
+## Questions I asked (and the answers), and questions I'd still ask
+
+I could not ask the council these before starting, so the questions are in `QUESTIONS.md`, with the
+assumption I made for each. The most important are: whether the council may send real invoices to
+a cloud service at all, which date order it uses, and whether a duplicate means the same number, the
+same amount, or both.
+
+## Assumptions I made
+
+Full list in `QUESTIONS.md`. The main ones:
+
+- Invoices are in English, in one currency each, with a total the clerk can check.
+- Slash dates like `05/03/2026` are **ambiguous**. I do not guess. The invoice is sent to review.
+  The default order for the rare cases I do resolve is day/month (`DMY`, in `invoicecheck/parse_rules.py`).
+- A duplicate means the same vendor and invoice number, ignoring case, spaces and punctuation.
+- "Safe to approve" means the automated checks passed. A clerk still confirms the fields against the document.
+- Nothing is paid or approved by this tool. It only sorts invoices.
+
+## What I built and how to run it
+
+**What it does.** A clerk uploads a PDF, PNG, JPG, TIFF or TXT invoice. The app shows:
+
+- the extracted fields (vendor, invoice number, dates, currency, subtotal, tax, total),
+  with the line of text each value came from,
+- the line items, with quantity × price checked against each amount,
+- a list of checks, each marked SAFE, REVIEW or HOLD,
+- one decision at the top:
+  - **HOLD**: a likely duplicate of an invoice already processed. Do not pay.
+  - **REVIEW**: something is missing, inconsistent or ambiguous. A person must look.
+  - **SAFE**: every automated check passed. The clerk still confirms the fields.
+
+A register of every processed invoice is kept in SQLite, which is what makes the duplicate check work.
+
+**How it reads invoices.**
+
+1. If the PDF has a text layer, `pdftotext -layout` extracts it. Layout is kept so table columns stay aligned.
+2. If there is no text layer, the page is rendered at 300 dpi and read with Tesseract OCR. The clerk sees that it was OCR.
+3. A rule-based parser pulls the fields. It is conservative: when a value is ambiguous it records a
+   warning instead of choosing one.
+4. An optional LLM extractor can run alongside the rule parser (see **LLM extractor** below).
+5. The checks decide the outcome. They do not trust the parser's confidence. They check arithmetic
+   and presence, and they check the register.
+
+**LLM extractor.** Set both env vars to activate it:
+
+```
+ANTHROPIC_API_KEY=<your key>
+ALLOW_CLOUD_EXTRACTION=1
+```
+
+When both are set, the app also calls `claude-haiku-5-5` via the Anthropic Messages API and asks it
+to return strict JSON with every value paired with its exact source text from the document. The
+source text is verified to appear verbatim in the document before the value is used. If either
+env var is absent the app runs rules only and says so. **Data is never sent to Anthropic unless
+both variables are set.** The extraction method (rules / llm+rules) is shown in every result.
+
+**Per-field confidence scores.** Each extracted field now has a `confidence` score (0.0–1.0),
+computed from three signals averaged together:
+
+| Signal | 1.0 | lower |
+|--------|-----|-------|
+| verbatim | value appears as-is in the document text | 0.5 if not found |
+| cross-check | the field's arithmetic check passed | 0.4 if check failed |
+| extractor agreement | both extractors returned the same value | 0.5 if only one ran |
+
+Confidence is shown next to each field. It never changes a REVIEW decision to SAFE — the
+decision is based solely on the deterministic checks.
+
+The checks are the part I'd trust most, and they are deliberately simple. Each one prints the numbers
+it used, so a clerk can see why an invoice was flagged.
+
+**Run it locally**
+
+```bash
+# system tools: poppler (pdftotext, pdftoppm) and tesseract
+#   Debian/Ubuntu: sudo apt install poppler-utils tesseract-ocr
+#   macOS:         brew install poppler tesseract
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt
+python app.py                      # http://127.0.0.1:8000
+```
+
+**Run the tests**
+
+```bash
+pip install -r requirements-dev.txt
+python tests/make_samples.py       # regenerates samples/ (PDFs, plus scans of invoice 01)
+python tests/run_samples.py        # runs every sample through the pipeline and checks the outcome
+python -m pytest tests -q          # unit tests
+```
+
+**Deploy.** A `Dockerfile` is included. It installs poppler and tesseract and runs gunicorn on `$PORT`.
+Free hosts such as Render or Fly.io can build it. **Free hosting is fine for a demo with synthetic
+invoices. It is not appropriate for real council invoices**, which contain personal and financial data.
+The register lives on the container's disk and is lost on redeploy. See QUESTIONS.md.
+
+**Layout**
+
+```
+app.py                      Flask routes (upload, result, register page)
+invoicecheck/extract.py     file -> text (text layer, OCR fallback)
+invoicecheck/parse_rules.py text -> candidate fields and line items
+invoicecheck/llm_extract.py LLM extractor (Anthropic API, optional, requires env vars)
+invoicecheck/confidence.py  per-field confidence scoring (verbatim, cross-check, agreement)
+invoicecheck/checks.py      candidate fields -> SAFE / REVIEW / HOLD with reasons
+invoicecheck/pipeline.py    glue, duplicate register (SQLite)
+templates/index.html        the single page the clerk uses
+tests/                      sample generator, sample runner, unit tests
+tests/eval/                 evaluation harness: answer_key.json, run_eval.py, last_eval.json
+samples/                    generated test invoices (PDFs)
+VERIFICATION.md             what was tested, what came out, what was wrong and fixed
+QUESTIONS.md                questions for the council, and my assumptions
+```
+
+**How it checks it works.**
+
+See `VERIFICATION.md` for the full log. In short:
+
+- **20 test invoices** cover the clean case, ambiguous dates, a total that doesn't add up, a missing
+  invoice number, two-rate GST tax, shipping outside the item table, a wrong line calculation, an
+  exact duplicate with different formatting, a clean scan, a VAT-inclusive invoice with no subtotal,
+  a re-upload of the same file, a degraded scan, a two-page invoice, non-standard column order,
+  a credit note, shipping as a line item, IGST (single-rate), European comma decimals, a rotated
+  scan, and a typewriter-style invoice.
+- **20 of 20 pass.** Unit tests: 8 of 8 pass.
+
+**What this does not prove.** All test invoices are synthetic, and I wrote their layouts. The tool
+is untested on real council invoices. That is the first thing to check, and I have asked for samples
+in `QUESTIONS.md`.
+
+## How I used AI tools
+
+I built this with an AI coding assistant (Claude). It wrote most of the code, the sample generator,
+the tests and drafts of these notes. I decided the scope and the design: rule-based extraction with
+deterministic checks, the HOLD / REVIEW / SAFE outcomes, and the decision to leave the AI out of the
+decision itself. I ran every test, read the failing output, and made the fixes listed in
+`VERIFICATION.md`. I am responsible for every line submitted. *(Edit this section so it is true for you before submitting.)*
+
+I did **not** build an LLM-based extractor initially, but Phase 1 added it. The code path is behind
+two env var gates and was tested offline (without a real API key) by verifying the env-var guard
+and JSON validation paths. The checks sit on top of it unchanged.
+
+## What I'd do next with more time
+
+1. **Get real invoices** (anonymised, 30–50 of them) from the council, and measure field accuracy
+   against a hand-checked answer key. Without this, every accuracy claim is a guess.
+2. **Test the LLM extractor** with a real API key against the answer key and add its precision/recall
+   to VERIFICATION.md.
+3. **Improve duplicate detection**: match on amount plus date plus vendor, to catch a re-issued invoice
+   with a new number. Show near-matches as REVIEW rather than HOLD.
+4. **Bank-detail change detection**: flag when a vendor's bank account differs from earlier invoices.
+5. **Persist safely**: a real database, authentication, an audit trail of who approved what, and a
+   decision on where data is hosted.
+6. **Export** approved invoices in the payment system's format.
+7. **Show confidence in the UI**: each field should show its confidence score next to the evidence.
+
+## Demo: <link to a 3–5 minute video>
+
+*Not yet recorded. Deployment link: not yet available.*

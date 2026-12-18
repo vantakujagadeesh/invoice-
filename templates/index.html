@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Invoice check</title>
+<style>
+  :root { --ok:#1d7a3a; --okbg:#e7f5ec; --rev:#9a5b00; --revbg:#fff4df; --hold:#a4262c; --holdbg:#fde8e8; --ink:#1b1b1b; --muted:#666; --line:#e2e2e2; }
+  * { box-sizing: border-box; }
+  body { font: 15px/1.45 system-ui, sans-serif; color: var(--ink); margin: 0; background: #fafafa; }
+  main { max-width: 980px; margin: 0 auto; padding: 24px 16px 60px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+  form { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  button { background: #1f4fbf; color: #fff; border: 0; border-radius: 6px; padding: 9px 16px; font-size: 15px; cursor: pointer; }
+  .banner { border-radius: 8px; padding: 14px 16px; margin-bottom: 16px; font-weight: 600; font-size: 17px; }
+  .SAFE { background: var(--okbg); color: var(--ok); border: 1px solid var(--ok); }
+  .REVIEW { background: var(--revbg); color: var(--rev); border: 1px solid var(--rev); }
+  .HOLD { background: var(--holdbg); color: var(--hold); border: 1px solid var(--hold); }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 13px; color: var(--muted); font-weight: 600; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  .src { color: var(--muted); font-size: 12px; font-family: ui-monospace, monospace; word-break: break-all; }
+  .tag { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 7px; border-radius: 4px; }
+  .tag.SAFE { background: var(--okbg); color: var(--ok); border: 0; }
+  .tag.REVIEW { background: var(--revbg); color: var(--rev); border: 0; }
+  .tag.HOLD { background: var(--holdbg); color: var(--hold); border: 0; }
+  h2 { font-size: 16px; margin: 0 0 10px; }
+  .note { color: var(--muted); font-size: 13px; }
+  .error { color: var(--hold); }
+  a { color: #1f4fbf; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Invoice check</h1>
+  <p class="sub">Upload a supplier invoice. The tool reads it, checks the numbers, and says what is safe to approve and what needs a person.</p>
+
+  <div class="card">
+    <form method="post" action="/upload" enctype="multipart/form-data">
+      <input type="file" name="invoice" accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.txt" required>
+      <button type="submit">Check invoice</button>
+    </form>
+    <p class="note">PDF, PNG, JPG or TIFF, up to 15 MB. Scanned pages are read with OCR and are marked as such.</p>
+  </div>
+
+  {% if result %}
+    {% if result.error %}
+      <div class="card error">{{ result.error }}</div>
+    {% endif %}
+
+    {% if result.decision %}
+      <div class="banner {{ result.decision }}">{{ result.decision_text }}</div>
+    {% endif %}
+
+    {% if result.note %}<p class="note">{{ result.note }}</p>{% endif %}
+
+    {% if result.fields %}
+      {% set f = result.fields %}
+      <div class="card">
+        <h2>Extracted fields{% if result.original_name %} · <span class="note">{{ result.original_name }}</span>{% endif %}</h2>
+        <p class="note">Read by: {{ result.extraction_method }}. Check each value against the document before approving.</p>
+        <table>
+          <tr><th>Field</th><th>Value</th><th>Where it came from</th></tr>
+          <tr><td>Vendor</td><td>{{ f.vendor.value if f.vendor else "—" }}</td><td class="src">{{ f.vendor.source if f.vendor else "" }}</td></tr>
+          <tr><td>Invoice number</td><td>{{ f.invoice_number.value if f.invoice_number else "—" }}</td><td class="src">{{ f.invoice_number.source if f.invoice_number else "" }}</td></tr>
+          <tr><td>Invoice date</td><td>{{ f.invoice_date.value if f.invoice_date else "—" }}</td><td class="src">{{ f.invoice_date.source if f.invoice_date else "" }}</td></tr>
+          <tr><td>Due date</td><td>{{ f.due_date.value if f.due_date else "—" }}</td><td class="src">{{ f.due_date.source if f.due_date else "" }}</td></tr>
+          <tr><td>Currency</td><td>{{ f.currency or "—" }}</td><td class="src"></td></tr>
+          <tr><td>Subtotal</td><td class="num">{{ f.subtotal.value if f.subtotal else "—" }}</td><td class="src">{{ f.subtotal.source if f.subtotal else "" }}</td></tr>
+          <tr><td>Tax</td><td class="num">{{ f.tax.value if f.tax else "—" }}</td><td class="src">{{ f.tax.source if f.tax else "" }}</td></tr>
+          <tr><td><strong>Total</strong></td><td class="num"><strong>{{ f.total.value if f.total else "—" }}</strong></td><td class="src">{{ f.total.source if f.total else "" }}</td></tr>
+        </table>
+      </div>
+
+      {% if result.line_items %}
+      <div class="card">
+        <h2>Line items ({{ result.line_items|length }})</h2>
+        <table>
+          <tr><th>Description</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Amount</th></tr>
+          {% for it in result.line_items %}
+          <tr>
+            <td>{{ it.description }}<div class="src">{{ it.source }}</div></td>
+            <td class="num">{{ it.quantity or "—" }}</td>
+            <td class="num">{{ it.unit_price or "—" }}</td>
+            <td class="num">{{ it.amount }}</td>
+          </tr>
+          {% endfor %}
+        </table>
+      </div>
+      {% endif %}
+    {% endif %}
+
+    {% if result.checks %}
+      <div class="card">
+        <h2>Checks</h2>
+        <table>
+          {% for c in result.checks %}
+          <tr>
+            <td style="width:90px"><span class="tag {{ c.status }}">{{ c.status }}</span></td>
+            <td>{{ c.message }}</td>
+          </tr>
+          {% endfor %}
+        </table>
+        <p class="note">HOLD means a likely duplicate. REVIEW means a person must confirm before payment. SAFE means the automated checks passed; a clerk still confirms the fields against the document.</p>
+      </div>
+    {% endif %}
+  {% endif %}
+
+  <div class="card">
+    <h2>Recent invoices</h2>
+    {% if recent %}
+    <table>
+      <tr><th>#</th><th>File</th><th>Vendor</th><th>Number</th><th class="num">Total</th><th>Decision</th><th>When</th></tr>
+      {% for r in recent %}
+      <tr>
+        <td><a href="/invoice/{{ r.id }}">{{ r.id }}</a></td>
+        <td>{{ r.original_name }}</td>
+        <td>{{ r.vendor or "—" }}</td>
+        <td>{{ r.invoice_number or "—" }}</td>
+        <td class="num">{{ r.total or "—" }} {{ r.currency or "" }}</td>
+        <td><span class="tag {{ r.decision }}">{{ r.decision }}</span></td>
+        <td class="note">{{ r.created_at }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+    {% else %}
+    <p class="note">Nothing processed yet.</p>
+    {% endif %}
+  </div>
+</main>
+</body>
+</html>

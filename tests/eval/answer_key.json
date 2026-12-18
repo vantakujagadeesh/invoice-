@@ -1,0 +1,154 @@
+[
+  {
+    "file": "samples/01_clean_acme.pdf",
+    "expected_decision": "SAFE",
+    "fields": {
+      "vendor": "ACME Supplies Ltd",
+      "invoice_number": "INV-2026-0142"
+    }
+  },
+  {
+    "file": "samples/02_slash_dates_eur.pdf",
+    "expected_decision": "REVIEW",
+    "fields": {
+      "vendor": "Northwind Traders GmbH",
+      "invoice_number": "NW/7731"
+    }
+  },
+  {
+    "file": "samples/03_total_mismatch.pdf",
+    "expected_decision": "REVIEW",
+    "fields": {
+      "vendor": "Blue Harbour Print Co",
+      "invoice_number": "BH-0088"
+    }
+  },
+  {
+    "file": "samples/04_no_invoice_number.pdf",
+    "expected_decision": "REVIEW",
+    "fields": {
+      "vendor": "Quill & Stone Stationers",
+      "invoice_number": null
+    }
+  },
+  {
+    "file": "samples/05_gst_india.pdf",
+    "expected_decision": "SAFE",
+    "fields": {
+      "vendor": "Sunrise Stationers Pvt Ltd",
+      "invoice_number": "SS/2026/0455"
+    }
+  },
+  {
+    "file": "samples/06_shipping_not_itemised.pdf",
+    "expected_decision": "REVIEW",
+    "fields": {
+      "vendor": "Harbour Office Supplies",
+      "invoice_number": "HOS-5521"
+    }
+  },
+  {
+    "file": "samples/07_line_arithmetic_wrong.pdf",
+    "expected_decision": "REVIEW",
+    "fields": {
+      "vendor": "Acorn Facilities Ltd",
+      "invoice_number": "AF-1190"
+    }
+  },
+  {
+    "file": "samples/08_duplicate_of_01.pdf",
+    "expected_decision": "HOLD",
+    "fields": {
+      "vendor": "ACME Supplies Ltd",
+      "invoice_number": "INV 2026 0142"
+    }
+  },
+  {
+    "file": "samples/09_scan_of_01.pdf",
+    "expected_decision": "HOLD",
+    "fields": {
+      "vendor": "ACME Supplies Ltd",
+      "invoice_number": "INV-2026-0142"
+    }
+  },
+  {
+    "file": "samples/10_vat_no_subtotal.pdf",
+    "expected_decision": "SAFE",
+    "fields": {
+      "vendor": "Lakeside Catering Co",
+      "invoice_number": "LC-2026-77"
+    }
+  },
+  {
+    "file": "samples/11_degraded_scan_of_01.pdf",
+    "expected_decision": "REVIEW",
+    "fields": {
+      "vendor": null,
+      "invoice_number": null
+    }
+  },
+  {
+    "file": "samples/12_multipage_table.pdf",
+    "expected_decision": "SAFE",
+    "fields": {
+      "vendor": "PageSpan Supplies Ltd",
+      "invoice_number": "PSL-2026-0001"
+    }
+  },
+  {
+    "file": "samples/13_columns_different_order.pdf",
+    "expected_decision": "REVIEW",
+    "fields": {
+      "vendor": "ReOrder Stationery Co",
+      "invoice_number": "RO-2026-0055"
+    }
+  },
+  {
+    "file": "samples/14_credit_note.pdf",
+    "expected_decision": "REVIEW",
+    "fields": {
+      "vendor": "BlueSky Printers Ltd",
+      "invoice_number": "CN-2026-0007"
+    }
+  },
+  {
+    "file": "samples/15_shipping_in_table.pdf",
+    "expected_decision": "REVIEW",
+    "fields": {
+      "vendor": "Swift Logistics Co",
+      "invoice_number": "SL-2026-0088"
+    }
+  },
+  {
+    "file": "samples/16_gst_india_v2.pdf",
+    "expected_decision": "SAFE",
+    "fields": {
+      "vendor": "Apex Tech Solutions Pvt Ltd",
+      "invoice_number": "ATS/2026/0199"
+    }
+  },
+  {
+    "file": "samples/17_european_comma_decimal.pdf",
+    "expected_decision": "REVIEW",
+    "fields": {
+      "vendor": "Eurodruck GmbH",
+      "invoice_number": "ED-2026-0442"
+    }
+  },
+  {
+    "file": "samples/18_rotated_text.pdf",
+    "expected_decision": "REVIEW",
+    "fields": {
+      "vendor": null,
+      "invoice_number": null
+    }
+  },
+  {
+    "file": "samples/19_handwritten_style.pdf",
+    "expected_decision": "REVIEW",
+    "fields": {
+      "vendor": "Typewrite Office Supplies",
+      "invoice_number": "TWS-2026-0033"
+    }
+  }
+]
