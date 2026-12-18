@@ -168,25 +168,23 @@ def _migration_1(conn):
         )""")
         conn.commit()
 
-    # Seed demo users if not already present.
+    # Seed demo users — INSERT OR IGNORE so this is safe to run on every startup.
     for username, password, role in [("clerk", "clerk123", "clerk"), ("approver", "approver123", "approver")]:
-        existing = get_user_by_username(conn, username)
-        if not existing:
-            ph = generate_password_hash(password, method="pbkdf2:sha256")
-            p = _placeholder()
-            if USE_POSTGRES:
-                with conn.cursor() as cur:
-                    cur.execute(
-                        f"INSERT INTO users (username, password_hash, role) VALUES ({p},{p},{p})",
-                        (username, ph, role)
-                    )
-                conn.commit()
-            else:
-                conn.execute(
-                    f"INSERT INTO users (username, password_hash, role) VALUES ({p},{p},{p})",
+        ph = generate_password_hash(password, method="pbkdf2:sha256")
+        if USE_POSTGRES:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO users (username, password_hash, role) "
+                    "VALUES (%s,%s,%s) ON CONFLICT (username) DO NOTHING",
                     (username, ph, role)
                 )
-                conn.commit()
+            conn.commit()
+        else:
+            conn.execute(
+                "INSERT OR IGNORE INTO users (username, password_hash, role) VALUES (?,?,?)",
+                (username, ph, role)
+            )
+            conn.commit()
 
 
 def _migration_2(conn):
