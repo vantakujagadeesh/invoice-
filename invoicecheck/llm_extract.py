@@ -154,8 +154,13 @@ def extract(document_text):
         value = entry.get("value")
         source = entry.get("source", "")
 
-        # Source verification
-        if source and not _source_in_doc(source, document_text):
+        # Source verification: absent or empty source means no evidence — discard.
+        if not source:
+            warnings.append(
+                f"LLM: field '{fname}' has no source quote, field discarded."
+            )
+            continue
+        if not _source_in_doc(source, document_text):
             warnings.append(
                 f"LLM: source for '{fname}' not found verbatim in document, field discarded."
             )
@@ -186,7 +191,11 @@ def extract(document_text):
             if not isinstance(item, dict):
                 continue
             source = item.get("source", "")
-            if source and not _source_in_doc(source, document_text):
+            # Absent or empty source means no evidence — discard.
+            if not source:
+                warnings.append(f"LLM: line item {idx} has no source quote, item discarded.")
+                continue
+            if not _source_in_doc(source, document_text):
                 warnings.append(f"LLM: source for line item {idx} not found verbatim, item discarded.")
                 continue
 

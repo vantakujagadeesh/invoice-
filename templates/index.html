@@ -63,15 +63,15 @@
         <h2>Extracted fields{% if result.original_name %} · <span class="note">{{ result.original_name }}</span>{% endif %}</h2>
         <p class="note">Read by: {{ result.extraction_method }}. Check each value against the document before approving.</p>
         <table>
-          <tr><th>Field</th><th>Value</th><th>Where it came from</th></tr>
-          <tr><td>Vendor</td><td>{{ f.vendor.value if f.vendor else "—" }}</td><td class="src">{{ f.vendor.source if f.vendor else "" }}</td></tr>
-          <tr><td>Invoice number</td><td>{{ f.invoice_number.value if f.invoice_number else "—" }}</td><td class="src">{{ f.invoice_number.source if f.invoice_number else "" }}</td></tr>
-          <tr><td>Invoice date</td><td>{{ f.invoice_date.value if f.invoice_date else "—" }}</td><td class="src">{{ f.invoice_date.source if f.invoice_date else "" }}</td></tr>
-          <tr><td>Due date</td><td>{{ f.due_date.value if f.due_date else "—" }}</td><td class="src">{{ f.due_date.source if f.due_date else "" }}</td></tr>
-          <tr><td>Currency</td><td>{{ f.currency or "—" }}</td><td class="src"></td></tr>
-          <tr><td>Subtotal</td><td class="num">{{ f.subtotal.value if f.subtotal else "—" }}</td><td class="src">{{ f.subtotal.source if f.subtotal else "" }}</td></tr>
-          <tr><td>Tax</td><td class="num">{{ f.tax.value if f.tax else "—" }}</td><td class="src">{{ f.tax.source if f.tax else "" }}</td></tr>
-          <tr><td><strong>Total</strong></td><td class="num"><strong>{{ f.total.value if f.total else "—" }}</strong></td><td class="src">{{ f.total.source if f.total else "" }}</td></tr>
+          <tr><th>Field</th><th>Value</th><th>Where it came from</th><th class="num">Confidence</th></tr>
+          <tr><td>Vendor</td><td>{{ f.vendor.value if f.vendor else "—" }}</td><td class="src">{{ f.vendor.source if f.vendor else "" }}</td><td class="num">{% if f.vendor and f.vendor.confidence is defined %}{{ (f.vendor.confidence * 100)|round|int }}%{% else %}—{% endif %}</td></tr>
+          <tr><td>Invoice number</td><td>{{ f.invoice_number.value if f.invoice_number else "—" }}</td><td class="src">{{ f.invoice_number.source if f.invoice_number else "" }}</td><td class="num">{% if f.invoice_number and f.invoice_number.confidence is defined %}{{ (f.invoice_number.confidence * 100)|round|int }}%{% else %}—{% endif %}</td></tr>
+          <tr><td>Invoice date</td><td>{{ f.invoice_date.value if f.invoice_date else "—" }}</td><td class="src">{{ f.invoice_date.source if f.invoice_date else "" }}</td><td class="num">{% if f.invoice_date and f.invoice_date.confidence is defined %}{{ (f.invoice_date.confidence * 100)|round|int }}%{% else %}—{% endif %}</td></tr>
+          <tr><td>Due date</td><td>{{ f.due_date.value if f.due_date else "—" }}</td><td class="src">{{ f.due_date.source if f.due_date else "" }}</td><td class="num">{% if f.due_date and f.due_date.confidence is defined %}{{ (f.due_date.confidence * 100)|round|int }}%{% else %}—{% endif %}</td></tr>
+          <tr><td>Currency</td><td>{{ f.currency or "—" }}</td><td class="src"></td><td class="num">—</td></tr>
+          <tr><td>Subtotal</td><td class="num">{{ f.subtotal.value if f.subtotal else "—" }}</td><td class="src">{{ f.subtotal.source if f.subtotal else "" }}</td><td class="num">{% if f.subtotal and f.subtotal.confidence is defined %}{{ (f.subtotal.confidence * 100)|round|int }}%{% else %}—{% endif %}</td></tr>
+          <tr><td>Tax</td><td class="num">{{ f.tax.value if f.tax else "—" }}</td><td class="src">{{ f.tax.source if f.tax else "" }}</td><td class="num">{% if f.tax and f.tax.confidence is defined %}{{ (f.tax.confidence * 100)|round|int }}%{% else %}—{% endif %}</td></tr>
+          <tr><td><strong>Total</strong></td><td class="num"><strong>{{ f.total.value if f.total else "—" }}</strong></td><td class="src">{{ f.total.source if f.total else "" }}</td><td class="num">{% if f.total and f.total.confidence is defined %}{{ (f.total.confidence * 100)|round|int }}%{% else %}—{% endif %}</td></tr>
         </table>
       </div>
 
