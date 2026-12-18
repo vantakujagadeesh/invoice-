@@ -1,22 +1,16 @@
-# Render blueprint: builds the Docker image and runs it as a FREE web service.
-# Note: free instances have no persistent disk, so the SQLite register resets
-# on redeploy. That limitation is documented in README/VERIFICATION; it is
-# acceptable for the synthetic-data demo.
 services:
   - type: web
     name: invoice-check
     runtime: docker
     plan: free
+    dockerfilePath: ./Dockerfile
     healthCheckPath: /health
     envVars:
       - key: PORT
-        value: 8000
+        value: "8000"
       - key: INVOICECHECK_DATA
         value: /app/data
       - key: STORE_PAGES
-        value: "1"
-      # Optional: enable the LLM extractor by setting these in the Render dashboard.
-      # - key: ANTHROPIC_API_KEY
-      #   sync: false
-      # - key: ALLOW_CLOUD_EXTRACTION
-      #   value: "1"
+        value: "0"
+      - key: SECRET_KEY
+        generateValue: true
