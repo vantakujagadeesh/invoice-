@@ -3,6 +3,118 @@
 Every number here comes from `python3 tests/run_samples.py` and `python3 -m pytest tests`.
 Raw output of the last run is in `tests/last_run.json`.
 
+## Final verification
+
+Commands run (in order):
+```
+python3 tests/make_samples.py
+python3 tests/run_samples.py && python3 -m pytest tests -q
+python3 tests/eval/run_eval.py
+```
+
+### Full test suite results
+
+**make_samples.py:** 20 sample files written (11 original + 8 hard samples + 1 re-upload case; scan samples 09 and 11 regenerated with pdftoppm).
+
+**run_samples.py: 20/20 pass.**
+
+| # | File | Expected | Got | Pass |
+|---|------|----------|-----|------|
+| 01 | clean_acme.pdf | SAFE | SAFE | ✓ |
+| 02 | slash_dates_eur.pdf | REVIEW | REVIEW | ✓ |
+| 03 | total_mismatch.pdf | REVIEW | REVIEW | ✓ |
+| 04 | no_invoice_number.pdf | REVIEW | REVIEW | ✓ |
+| 05 | gst_india.pdf | SAFE | SAFE | ✓ |
+| 06 | shipping_not_itemised.pdf | REVIEW | REVIEW | ✓ |
+| 07 | line_arithmetic_wrong.pdf | REVIEW | REVIEW | ✓ |
+| 08 | duplicate_of_01.pdf | HOLD | HOLD | ✓ |
+| 09 | scan_of_01.pdf | HOLD | HOLD | ✓ |
+| 10 | vat_no_subtotal.pdf | SAFE | SAFE | ✓ |
+| 11 | degraded_scan_of_01.pdf | REVIEW | REVIEW | ✓ |
+| 12 | multipage_table.pdf | SAFE | SAFE | ✓ |
+| 13 | columns_different_order.pdf | REVIEW | REVIEW | ✓ |
+| 14 | credit_note.pdf | REVIEW | REVIEW | ✓ |
+| 15 | shipping_in_table.pdf | REVIEW | REVIEW | ✓ |
+| 16 | gst_india_v2.pdf | SAFE | SAFE | ✓ |
+| 17 | european_comma_decimal.pdf | REVIEW | REVIEW | ✓ |
+| 18 | rotated_text.pdf | REVIEW | REVIEW | ✓ |
+| 19 | handwritten_style.pdf | REVIEW | REVIEW | ✓ |
+| re-upload | 01 identical bytes | SAFE (stored) | SAFE | ✓ |
+
+**pytest: 10/10 pass** (0.82 s).
+
+### Eval harness results
+
+Command: `python3 tests/eval/run_eval.py`; full output written to `tests/eval/last_eval.json`.
+
+**Decision accuracy: 19/19** (all 19 unique sample files; samples 08 and 09 share the same DB entry and both resolve correctly to HOLD).
+
+**Field-level precision / recall (rules extractor):**
+
+- TP = 32, FP = 1, FN = 0
+- **Precision: 97.0 %**
+- **Recall: 100.0 %**
+
+The single FP is sample 12 (multipage_table.pdf): the vendor field extracted "Description" instead of "PageSpan Supplies Ltd" because the table header runs before the vendor block on the second page. The decision (SAFE) is still correct.
+
+LLM extractor: not tested — no ANTHROPIC_API_KEY available. The extractor-agreement signal defaults to 0.5 for every field when only rules run.
+
+### New files created across all phases
+
+**Phase 1**
+- `invoicecheck/llm_extract.py` — Anthropic API caller, strict JSON schema, source-text verification
+- `invoicecheck/confidence.py` — verbatim / cross-check / extractor-agreement scoring
+- `tests/eval/answer_key.json` — ground truth for all 19 samples
+- `tests/eval/run_eval.py` — decision accuracy + field precision/recall harness
+- `tests/eval/last_eval.json` — latest eval output (regenerated on each run)
+- `samples/12_multipage_table.pdf` through `samples/19_handwritten_style.pdf` — 8 new hard samples
+
+**Phase 2**
+- `invoicecheck/vendor.py` — fuzzy vendor-name matching via rapidfuzz
+
+**Phase 3**
+- `invoicecheck/db.py` — full DB layer: migrations, user/audit helpers, Postgres-compatible SQL
+- `templates/login.html` — login form with demo-credentials label
+- `templates/audit.html` — audit trail for one invoice
+
+**Phase 4**
+- `templates/dashboard.html` — dashboard: counts, top REVIEW reasons, duplicate and time metrics
+
+### Existing files modified across all phases
+
+| File | Phases |
+|------|--------|
+| `app.py` | 1, 3, 4 |
+| `invoicecheck/checks.py` | 1, 2 |
+| `invoicecheck/extract.py` | 1 |
+| `invoicecheck/parse_rules.py` | 1, 2 |
+| `invoicecheck/pipeline.py` | 1, 2, 3, 4 |
+| `invoicecheck/db.py` | 3, 4 |
+| `templates/index.html` | 1, 2, 3, 4 |
+| `requirements.txt` | 1, 2, 3 |
+| `Dockerfile` | 1, 4 |
+| `tests/make_samples.py` | 1 |
+| `tests/run_samples.py` | 1 |
+| `tests/test_units.py` | 1, 2 |
+| `README.md` | 1, 2, 3, 4 |
+| `QUESTIONS.md` | 1, 2, 3, 4 |
+| `VERIFICATION.md` | 1, 2, 3, 4 |
+
+### Known limitations
+
+- **No real invoices tested.** All 20 samples are synthetic. The first production check must be on council-supplied invoices with a hand-verified answer key.
+- **LLM extractor not tested end-to-end.** No ANTHROPIC_API_KEY was available. The API-call path, source-text verification, and confidence wiring with two extractors require a live key to exercise.
+- **European comma decimals** (sample 17) are not parseable by the rule engine; they go to REVIEW. The LLM path would handle them, but the rule fallback is intentional.
+- **Vendor mis-extraction on multi-page PDFs.** Sample 12 vendor field extracted the table header ("Description") instead of the vendor name. Decision is still correct; a production fix requires a smarter page-top vendor search.
+- **Bank-detail extraction is label-dependent.** Unlabelled bare account numbers are not found.
+- **No IBAN checksum validation.** The regex matches format; it does not verify check digits.
+- **Batch job state is in-memory** and lost on server restart.
+- **Postgres path not tested.** The SQL is Postgres-compatible by design; no Postgres server was available.
+- **Docker image not built or run.** `docker` command was not found in the build environment. No claim is made that it works.
+- **Demo credentials** (`clerk/clerk123`, `approver/approver123`) are seeded in migration 1. Must be rotated before any real use.
+- **No session timeout** configured. Flask-Login defaults to browser-session cookies.
+- **Page-image store** (`STORE_PAGES=1`) not tested in the automated suite; covered by code review only.
+
 ## How the test set was built
 
 All test invoices are synthetic. `tests/make_samples.py` draws them with ReportLab, and two
@@ -267,7 +379,6 @@ Generated by `python tests/eval/run_eval.py`.
 - **Recall**: 100.0%
 
 Decision accuracy: **19/19**
-
 
 ## Phase 4 results
 
