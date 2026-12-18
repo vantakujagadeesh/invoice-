@@ -42,6 +42,35 @@ DATA_DIR = os.environ.get("INVOICECHECK_DATA", os.path.join(os.path.dirname(__fi
 DB_PATH = os.path.join(DATA_DIR, "register.db")
 
 
+def _store_pages(pdf_path, file_hash):
+    """Render PDF pages as PNGs and copy the original PDF to data/pages/<hash>/.
+
+    Only called when STORE_PAGES=1 env var is set. Silently skips non-PDF files
+    or if pdftoppm is not available.
+    """
+    import shutil
+    import subprocess
+
+    ext = os.path.splitext(pdf_path)[1].lower()
+    if ext != ".pdf":
+        return
+    pages_dir = os.path.join(DATA_DIR, "pages", file_hash)
+    os.makedirs(pages_dir, exist_ok=True)
+    # Copy original PDF.
+    original_dest = os.path.join(pages_dir, "original.pdf")
+    if not os.path.exists(original_dest):
+        shutil.copy2(pdf_path, original_dest)
+    # Render pages with pdftoppm.
+    page_prefix = os.path.join(pages_dir, "page")
+    try:
+        subprocess.run(
+            ["pdftoppm", "-r", "150", "-png", pdf_path, page_prefix],
+            check=True, capture_output=True, timeout=60,
+        )
+    except (subprocess.CalledProcessError, FileNotFoundError, subprocess.TimeoutExpired):
+        pass  # pdftoppm not available or failed — degrade silently
+
+
 def _conn():
     """Return a DB connection. Delegates to db.py which handles migrations."""
     # Keep DATA_DIR/DB_PATH in sync with db.py's view of the world.
@@ -195,6 +224,10 @@ def process_file(path, original_name):
         return {"error": str(exc), "decision": checks_mod.REVIEW,
                 "decision_text": "Could not read this file. A human must process it."}
 
+    # --- STORE_PAGES: render PDF pages as PNGs if env var is set (Task 12) ---
+    if os.environ.get("STORE_PAGES") == "1":
+        _store_pages(path, file_hash)
+
     parsed = parse_text(text)
     if method == "ocr":
         parsed["ocr_quality"] = round(text_quality(text), 2)
@@ -298,6 +331,7 @@ def process_file(path, original_name):
     created = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     result = {
         "original_name": original_name,
+        "file_hash": file_hash,
         "extraction_method": extraction_method,
         "extractor": "llm" if llm_parsed else "rules",
         "llm_available": llm_avail,

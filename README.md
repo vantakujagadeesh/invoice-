@@ -27,7 +27,34 @@ Full list in `QUESTIONS.md`. The main ones:
 - "Safe to approve" means the automated checks passed. A clerk still confirms the fields against the document.
 - Nothing is paid or approved by this tool. It only sorts invoices.
 
-## Phase 3 additions (workflow and operations)
+## Phase 4 additions (polish)
+
+**Dashboard.** `GET /dashboard` (login required) shows counts by decision (total, SAFE, REVIEW, HOLD, approved, rejected), the top 5 REVIEW check reasons drawn from stored results, how many duplicate-flagged invoices were processed in the last 7 days, and the average time from upload to approval for approved invoices.
+
+**Side-by-side viewer.** When `STORE_PAGES=1` is set and a PDF is uploaded, the invoice view at `GET /invoice/<id>` renders a two-column layout: the original page image on the left, the extracted fields on the right. Each field's source text is a link; clicking it shows a `<pre>` block with the source quote and the extracted value highlighted with `<mark>`. When pages are not stored the fields panel appears alone.
+
+To enable page storage:
+```
+STORE_PAGES=1
+```
+This runs `pdftoppm -r 150 -png` after text extraction and copies the original PDF to `data/pages/<hash>/`. It is off by default. It requires `poppler-utils` to be installed.
+
+Page images are served by `GET /pages/<hash>/<filename>`. Path traversal is blocked: the hash must be 64-char hex and the filename must match `[\w-]+\.(png|pdf)`.
+
+**Docker.** The Dockerfile was updated to a multi-stage build:
+- Stage 1 (`builder`): builds Python packages with gcc.
+- Stage 2 (`final`): installs `poppler-utils`, `tesseract-ocr`, and `curl`, copies built wheels from stage 1.
+- Adds a HEALTHCHECK (`curl -f http://localhost:8000/health`) that runs every 30 seconds.
+- **Docker was not available in the build environment.** No claim is made that the image builds or runs. See VERIFICATION.md.
+
+**New routes (Phase 4)**
+
+| Route | Auth | Description |
+|-------|------|-------------|
+| `GET /dashboard` | any | Counts, top REVIEW reasons, duplicates this week, avg time to approval |
+| `GET /pages/<hash>/<filename>` | any | Serve stored page PNG or original PDF (STORE_PAGES=1 only) |
+
+
 
 **Login and roles.** Every page requires a login. Two demo accounts are seeded automatically:
 

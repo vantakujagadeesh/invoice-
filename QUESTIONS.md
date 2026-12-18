@@ -103,6 +103,16 @@ used at all.
     arithmetic would pass. Is that acceptable? Assumed: yes, checks are arithmetic-based, not
     format-based.
 
+## New open questions from Phase 4
+
+38. **Page image retention**: STORE_PAGES=1 saves rendered PNGs and original PDFs permanently in `data/pages/`. Should there be a retention policy (e.g. delete after N days or after the invoice is approved)? Assumed: no auto-cleanup for the prototype; ops responsibility in production.
+
+39. **Dashboard date range**: The "duplicates this week" metric uses a fixed 7-day window. Should the dashboard allow filtering by date range? Assumed: fixed window is sufficient for the prototype.
+
+40. **Average time to approval**: The metric only counts invoices that have an `approved` audit log entry. REVIEW and pending invoices are excluded. Is that the right definition of "time to decision"? Assumed: upload-to-approval is the most useful measure, since only approved invoices represent a completed workflow.
+
+41. **Docker healthcheck credentials**: The HEALTHCHECK calls `/health` with no authentication, which is correct since `GET /health` requires no login. If authentication is ever added to `/health`, the HEALTHCHECK command will need updating.
+
 ## New open questions from Phase 3
 
 31. **User management**: The prototype seeds two demo accounts. In production, who can add or remove users, and should there be a self-service registration or admin-only user creation? Assumed: admin-only, to be implemented when real roles are confirmed.

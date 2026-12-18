@@ -49,6 +49,20 @@
   .progress-bar { background: #1f4fbf; height: 10px; border-radius: 4px; transition: width 0.3s; }
   .batch-result-row { padding: 6px 0; border-bottom: 1px solid var(--line); }
   .batch-result-row:last-child { border-bottom: 0; }
+  /* Side-by-side viewer */
+  .viewer-wrap { display: flex; gap: 16px; align-items: flex-start; }
+  .viewer-left { flex: 0 0 420px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: #f0f0f0; max-height: 600px; }
+  .viewer-right { flex: 1 1 0; min-width: 0; }
+  .page-img { display: block; width: 100%; border-radius: 4px; }
+  .src-link { color: var(--muted); font-size: 12px; font-family: ui-monospace, monospace; word-break: break-all; text-decoration: underline dotted; cursor: pointer; }
+  .src-quotes { margin-top: 12px; }
+  .src-quote { margin-bottom: 10px; border: 1px solid var(--line); border-radius: 6px; padding: 10px; background: #fafafa; }
+  .src-pre { font: 13px/1.5 ui-monospace, monospace; white-space: pre-wrap; word-break: break-all; margin: 6px 0 0; }
+  mark { background: #fff176; padding: 1px 2px; border-radius: 2px; }
+  @media (max-width: 700px) {
+    .viewer-wrap { flex-direction: column; }
+    .viewer-left { flex: none; width: 100%; }
+  }
 </style>
 </head>
 <body>
@@ -58,6 +72,8 @@
   <div class="user-info">
     Signed in as <strong>{{ current_user.username }}</strong>
     ({{ current_user.role }})
+    &nbsp;·&nbsp;
+    <a href="/dashboard">Dashboard</a>
     &nbsp;·&nbsp;
     <a href="/logout">Log out</a>
     {% if current_user.role == 'approver' %}
@@ -118,20 +134,60 @@
 
     {% if result.fields %}
       {% set f = result.fields %}
+      {% set pages = result._pages if result._pages is defined else [] %}
       <div class="card">
         <h2>Extracted fields{% if result.original_name %} · <span class="note">{{ result.original_name }}</span>{% endif %}</h2>
         <p class="note">Read by: {{ result.extraction_method }}. Check each value against the document before approving.</p>
+        {% if pages %}
+        <!-- Side-by-side viewer: page image left, fields right -->
+        <div class="viewer-wrap">
+          <div class="viewer-left">
+            {% for page_url in pages %}
+            <img src="{{ page_url }}" alt="Page {{ loop.index }}" class="page-img" id="page-img-{{ loop.index }}">
+            {% endfor %}
+          </div>
+          <div class="viewer-right">
+        {% endif %}
         <table>
           <tr><th>Field</th><th>Value</th><th>Where it came from</th><th class="num">Confidence</th></tr>
-          <tr><td>Vendor</td><td>{{ f.vendor.value if f.vendor else "—" }}{% if result.vendor_canonical_suggestion and result.vendor_canonical_suggestion != (f.vendor.value if f.vendor else "") %}<br><span class="note">Did you mean <strong>{{ result.vendor_canonical_suggestion }}</strong>? (do not merge automatically)</span>{% endif %}</td><td class="src">{{ f.vendor.source if f.vendor else "" }}</td><td class="num">{% if f.vendor and f.vendor.confidence is defined %}{{ (f.vendor.confidence * 100)|round|int }}%{% else %}—{% endif %}</td></tr>
-          <tr><td>Invoice number</td><td>{{ f.invoice_number.value if f.invoice_number else "—" }}</td><td class="src">{{ f.invoice_number.source if f.invoice_number else "" }}</td><td class="num">{% if f.invoice_number and f.invoice_number.confidence is defined %}{{ (f.invoice_number.confidence * 100)|round|int }}%{% else %}—{% endif %}</td></tr>
-          <tr><td>Invoice date</td><td>{{ f.invoice_date.value if f.invoice_date else "—" }}</td><td class="src">{{ f.invoice_date.source if f.invoice_date else "" }}</td><td class="num">{% if f.invoice_date and f.invoice_date.confidence is defined %}{{ (f.invoice_date.confidence * 100)|round|int }}%{% else %}—{% endif %}</td></tr>
-          <tr><td>Due date</td><td>{{ f.due_date.value if f.due_date else "—" }}</td><td class="src">{{ f.due_date.source if f.due_date else "" }}</td><td class="num">{% if f.due_date and f.due_date.confidence is defined %}{{ (f.due_date.confidence * 100)|round|int }}%{% else %}—{% endif %}</td></tr>
+          <tr><td>Vendor</td><td>{{ f.vendor.value if f.vendor else "—" }}{% if result.vendor_canonical_suggestion and result.vendor_canonical_suggestion != (f.vendor.value if f.vendor else "") %}<br><span class="note">Did you mean <strong>{{ result.vendor_canonical_suggestion }}</strong>? (do not merge automatically)</span>{% endif %}</td>
+            <td class="src">{% if f.vendor and f.vendor.source %}<a href="#src-vendor" class="src-link">{{ f.vendor.source }}</a>{% endif %}</td>
+            <td class="num">{% if f.vendor and f.vendor.confidence is defined %}{{ (f.vendor.confidence * 100)|round|int }}%{% else %}—{% endif %}</td></tr>
+          <tr><td>Invoice number</td><td>{{ f.invoice_number.value if f.invoice_number else "—" }}</td>
+            <td class="src">{% if f.invoice_number and f.invoice_number.source %}<a href="#src-invoice_number" class="src-link">{{ f.invoice_number.source }}</a>{% endif %}</td>
+            <td class="num">{% if f.invoice_number and f.invoice_number.confidence is defined %}{{ (f.invoice_number.confidence * 100)|round|int }}%{% else %}—{% endif %}</td></tr>
+          <tr><td>Invoice date</td><td>{{ f.invoice_date.value if f.invoice_date else "—" }}</td>
+            <td class="src">{% if f.invoice_date and f.invoice_date.source %}<a href="#src-invoice_date" class="src-link">{{ f.invoice_date.source }}</a>{% endif %}</td>
+            <td class="num">{% if f.invoice_date and f.invoice_date.confidence is defined %}{{ (f.invoice_date.confidence * 100)|round|int }}%{% else %}—{% endif %}</td></tr>
+          <tr><td>Due date</td><td>{{ f.due_date.value if f.due_date else "—" }}</td>
+            <td class="src">{% if f.due_date and f.due_date.source %}<a href="#src-due_date" class="src-link">{{ f.due_date.source }}</a>{% endif %}</td>
+            <td class="num">{% if f.due_date and f.due_date.confidence is defined %}{{ (f.due_date.confidence * 100)|round|int }}%{% else %}—{% endif %}</td></tr>
           <tr><td>Currency</td><td>{{ f.currency or "—" }}</td><td class="src"></td><td class="num">—</td></tr>
-          <tr><td>Subtotal</td><td class="num">{{ f.subtotal.value if f.subtotal else "—" }}</td><td class="src">{{ f.subtotal.source if f.subtotal else "" }}</td><td class="num">{% if f.subtotal and f.subtotal.confidence is defined %}{{ (f.subtotal.confidence * 100)|round|int }}%{% else %}—{% endif %}</td></tr>
-          <tr><td>Tax</td><td class="num">{{ f.tax.value if f.tax else "—" }}</td><td class="src">{{ f.tax.source if f.tax else "" }}</td><td class="num">{% if f.tax and f.tax.confidence is defined %}{{ (f.tax.confidence * 100)|round|int }}%{% else %}—{% endif %}</td></tr>
-          <tr><td><strong>Total</strong></td><td class="num"><strong>{{ f.total.value if f.total else "—" }}</strong></td><td class="src">{{ f.total.source if f.total else "" }}</td><td class="num">{% if f.total and f.total.confidence is defined %}{{ (f.total.confidence * 100)|round|int }}%{% else %}—{% endif %}</td></tr>
+          <tr><td>Subtotal</td><td class="num">{{ f.subtotal.value if f.subtotal else "—" }}</td>
+            <td class="src">{% if f.subtotal and f.subtotal.source %}<a href="#src-subtotal" class="src-link">{{ f.subtotal.source }}</a>{% endif %}</td>
+            <td class="num">{% if f.subtotal and f.subtotal.confidence is defined %}{{ (f.subtotal.confidence * 100)|round|int }}%{% else %}—{% endif %}</td></tr>
+          <tr><td>Tax</td><td class="num">{{ f.tax.value if f.tax else "—" }}</td>
+            <td class="src">{% if f.tax and f.tax.source %}<a href="#src-tax" class="src-link">{{ f.tax.source }}</a>{% endif %}</td>
+            <td class="num">{% if f.tax and f.tax.confidence is defined %}{{ (f.tax.confidence * 100)|round|int }}%{% else %}—{% endif %}</td></tr>
+          <tr><td><strong>Total</strong></td><td class="num"><strong>{{ f.total.value if f.total else "—" }}</strong></td>
+            <td class="src">{% if f.total and f.total.source %}<a href="#src-total" class="src-link">{{ f.total.source }}</a>{% endif %}</td>
+            <td class="num">{% if f.total and f.total.confidence is defined %}{{ (f.total.confidence * 100)|round|int }}%{% else %}—{% endif %}</td></tr>
         </table>
+        {% if pages %}
+          </div>{# .viewer-right #}
+        </div>{# .viewer-wrap #}
+        <!-- Source quote highlights (shown when a field link is clicked) -->
+        <div class="src-quotes">
+          {% for fname, fobj in [('vendor', f.vendor), ('invoice_number', f.invoice_number), ('invoice_date', f.invoice_date), ('due_date', f.due_date), ('subtotal', f.subtotal), ('tax', f.tax), ('total', f.total)] %}
+          {% if fobj and fobj.source %}
+          <div class="src-quote" id="src-{{ fname }}" style="display:none">
+            <strong>{{ fname }}</strong> source text:
+            <pre class="src-pre">{{ fobj.source | replace(fobj.value | string, '<mark>' + (fobj.value | string) + '</mark>') | safe }}</pre>
+          </div>
+          {% endif %}
+          {% endfor %}
+        </div>
+        {% endif %}
       </div>
 
       {% if result.line_items %}
@@ -240,6 +296,22 @@
 </main>
 
 <script>
+(function () {
+  // Source-quote toggle for side-by-side viewer.
+  document.querySelectorAll('.src-link').forEach(function (link) {
+    link.addEventListener('click', function (e) {
+      e.preventDefault();
+      var targetId = link.getAttribute('href').slice(1);
+      var quote = document.getElementById(targetId);
+      if (!quote) return;
+      var isHidden = quote.style.display === 'none' || quote.style.display === '';
+      // Hide all quotes first.
+      document.querySelectorAll('.src-quote').forEach(function (el) { el.style.display = 'none'; });
+      if (isHidden) quote.style.display = 'block';
+    });
+  });
+})();
+
 (function () {
   var form = document.getElementById('batch-form');
   if (!form) return;

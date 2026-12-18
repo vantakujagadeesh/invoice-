@@ -8,6 +8,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from functools import wraps
 
+import flask
 from flask import (
     Flask, abort, jsonify, redirect, render_template, request, url_for,
     make_response, flash
@@ -21,9 +22,11 @@ from werkzeug.security import check_password_hash
 from invoicecheck import pipeline
 from invoicecheck.db import (
     append_audit, get_audit_for_invoice, get_approved_invoices,
-    get_conn, get_invoice_row, get_user_by_id, get_user_by_username,
+    get_conn, get_dashboard_stats, get_invoice_row, get_user_by_id, get_user_by_username,
     init_db, set_invoice_status, db_ping,
 )
+
+DATA_DIR = os.environ.get("INVOICECHECK_DATA", os.path.join(os.path.dirname(__file__), "data"))
 
 ALLOWED = {".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".txt"}
 
@@ -193,6 +196,21 @@ def invoice(invoice_id):
         conn.close()
     if row:
         result["status"] = row.get("status") or "pending"
+    # Check whether page images are stored for the side-by-side viewer.
+    file_hash = result.get("file_hash") or (row.get("file_hash") if row else None)
+    pages = []
+    if file_hash:
+        pages_dir = os.path.join(DATA_DIR, "pages", file_hash)
+        if os.path.isdir(pages_dir):
+            import glob as _glob
+            png_files = sorted(_glob.glob(os.path.join(pages_dir, "page-*.png")))
+            pages = [
+                url_for("serve_page", file_hash=file_hash,
+                        filename=os.path.basename(p))
+                for p in png_files
+            ]
+    result["_pages"] = pages
+    result["_file_hash"] = file_hash
     return render_template("index.html", result=result, recent=pipeline.recent())
 
 
@@ -374,6 +392,39 @@ def export_json():
     response.headers["Content-Type"] = "application/json"
     response.headers["Content-Disposition"] = "attachment; filename=approved_invoices.json"
     return response
+
+
+# ---------------------------------------------------------------------------
+# Routes: dashboard (Task 11)
+# ---------------------------------------------------------------------------
+
+@app.get("/dashboard")
+@login_required
+def dashboard():
+    conn = get_conn()
+    try:
+        stats = get_dashboard_stats(conn)
+    finally:
+        conn.close()
+    return render_template("dashboard.html", stats=stats)
+
+
+# ---------------------------------------------------------------------------
+# Routes: page image server (Task 12)
+# ---------------------------------------------------------------------------
+
+@app.get("/pages/<file_hash>/<filename>")
+@login_required
+def serve_page(file_hash, filename):
+    """Serve a stored page PNG or original PDF from data/pages/<hash>/."""
+    import re as _re
+    # Reject path traversal: hash must be hex, filename must be simple.
+    if not _re.fullmatch(r"[0-9a-f]{64}", file_hash):
+        abort(400)
+    if not _re.fullmatch(r"[\w\-]+\.(png|pdf)", filename):
+        abort(400)
+    pages_root = os.path.join(DATA_DIR, "pages")
+    return flask.send_from_directory(os.path.join(pages_root, file_hash), filename)
 
 
 # ---------------------------------------------------------------------------

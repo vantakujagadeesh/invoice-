@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard — Invoice check</title>
+<style>
+  :root { --ok:#1d7a3a; --okbg:#e7f5ec; --rev:#9a5b00; --revbg:#fff4df; --hold:#a4262c; --holdbg:#fde8e8; --ink:#1b1b1b; --muted:#666; --line:#e2e2e2; }
+  * { box-sizing: border-box; }
+  body { font: 15px/1.45 system-ui, sans-serif; color: var(--ink); margin: 0; background: #fafafa; }
+  header { background: #1f4fbf; color: #fff; padding: 10px 24px; display: flex; justify-content: space-between; align-items: center; }
+  header h1 { font-size: 18px; margin: 0; }
+  header .user-info { font-size: 13px; }
+  header a { color: #cdd8ff; text-decoration: none; }
+  header a:hover { text-decoration: underline; }
+  main { max-width: 980px; margin: 0 auto; padding: 24px 16px 60px; }
+  h2.page-title { font-size: 22px; margin: 0 0 20px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+  .card h2 { font-size: 16px; margin: 0 0 12px; }
+  .stat-grid { display: flex; flex-wrap: wrap; gap: 12px; }
+  .stat-box { flex: 1 1 130px; border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; text-align: center; background: #fff; }
+  .stat-box .num { font-size: 32px; font-weight: 700; display: block; }
+  .stat-box .label { font-size: 13px; color: var(--muted); }
+  .stat-box.safe .num { color: var(--ok); }
+  .stat-box.review .num { color: var(--rev); }
+  .stat-box.hold .num { color: var(--hold); }
+  .stat-box.approved .num { color: var(--ok); }
+  .stat-box.rejected .num { color: var(--hold); }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); }
+  th { font-size: 13px; color: var(--muted); font-weight: 600; }
+  td.num { text-align: right; }
+  .note { color: var(--muted); font-size: 13px; }
+  .metric-row { display: flex; gap: 24px; flex-wrap: wrap; }
+  .metric { flex: 1 1 200px; border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; background: #fff; }
+  .metric .num { font-size: 28px; font-weight: 700; }
+  .metric .label { font-size: 13px; color: var(--muted); margin-top: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Invoice check</h1>
+  {% if current_user and current_user.is_authenticated %}
+  <div class="user-info">
+    <a href="/">Upload</a>
+    &nbsp;·&nbsp;
+    <a href="/dashboard">Dashboard</a>
+    &nbsp;·&nbsp;
+    Signed in as <strong>{{ current_user.username }}</strong> ({{ current_user.role }})
+    &nbsp;·&nbsp;
+    <a href="/logout">Log out</a>
+    {% if current_user.role == 'approver' %}
+    &nbsp;·&nbsp;
+    <a href="/export/csv">↓ CSV</a>
+    &nbsp;·&nbsp;
+    <a href="/export/json">↓ JSON</a>
+    {% endif %}
+  </div>
+  {% endif %}
+</header>
+
+<main>
+  <h2 class="page-title">Dashboard</h2>
+
+  <div class="card">
+    <h2>Invoice counts</h2>
+    <div class="stat-grid">
+      <div class="stat-box">
+        <span class="num">{{ stats.total }}</span>
+        <span class="label">Total</span>
+      </div>
+      <div class="stat-box safe">
+        <span class="num">{{ stats.safe_count }}</span>
+        <span class="label">SAFE</span>
+      </div>
+      <div class="stat-box review">
+        <span class="num">{{ stats.review_count }}</span>
+        <span class="label">REVIEW</span>
+      </div>
+      <div class="stat-box hold">
+        <span class="num">{{ stats.hold_count }}</span>
+        <span class="label">HOLD</span>
+      </div>
+      <div class="stat-box approved">
+        <span class="num">{{ stats.approved_count }}</span>
+        <span class="label">Approved</span>
+      </div>
+      <div class="stat-box rejected">
+        <span class="num">{{ stats.rejected_count }}</span>
+        <span class="label">Rejected</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Top REVIEW reasons</h2>
+    {% if stats.top_review_reasons %}
+    <table>
+      <tr><th>Check name</th><th class="num">Count</th></tr>
+      {% for item in stats.top_review_reasons %}
+      <tr>
+        <td>{{ item.reason }}</td>
+        <td class="num">{{ item.count }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+    {% else %}
+    <p class="note">No REVIEW invoices yet.</p>
+    {% endif %}
+  </div>
+
+  <div class="metric-row">
+    <div class="metric">
+      <div class="num">{{ stats.duplicates_this_week }}</div>
+      <div class="label">Duplicates caught this week<br><span class="note">(invoices with a duplicate or near-duplicate flag, last 7 days)</span></div>
+    </div>
+    <div class="metric">
+      <div class="num">
+        {% if stats.avg_time_to_approval_hours is not none %}
+          {{ stats.avg_time_to_approval_hours }} h
+        {% else %}
+          —
+        {% endif %}
+      </div>
+      <div class="label">Average time to approval<br><span class="note">(upload to approved action, approved invoices only)</span></div>
+    </div>
+  </div>
+</main>
+</body>
+</html>
