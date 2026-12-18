@@ -199,6 +199,69 @@ def find_line_items(lines):
     return items, unreadable
 
 
+def find_bank_details(lines):
+    """Extract bank payment details from invoice text lines.
+
+    Returns a dict with keys sort_code, account_number, iban, bic.
+    Any field that cannot be found is None.
+    """
+    sort_code = None
+    account_number = None
+    iban = None
+    bic = None
+
+    sort_code_re = re.compile(
+        r"(?:sort[\s\-]?code|sort\s+no\.?)\s*[:\-]?\s*"
+        r"(\d{2}[\-\s]?\d{2}[\-\s]?\d{2}|\d{6})",
+        re.I,
+    )
+    account_re = re.compile(
+        r"(?:account\s+(?:no\.?|number)|account)\s*[:\-]?\s*(\d{8})",
+        re.I,
+    )
+    # IBAN: 2-letter country + 2 digits + up to 30 alphanumeric (may have spaces)
+    iban_re = re.compile(
+        r"\b([A-Z]{2}\d{2}[A-Z0-9]{1,30})\b",
+    )
+    # BIC/SWIFT: 4 letters (bank) + 2 letters (country) + 2 alphanumeric (location) + optional 3 alphanumeric (branch)
+    bic_re = re.compile(
+        r"\b([A-Z]{4}[A-Z]{2}[A-Z0-9]{2}(?:[A-Z0-9]{3})?)\b",
+    )
+
+    for line in lines:
+        if sort_code is None:
+            m = sort_code_re.search(line)
+            if m:
+                sort_code = re.sub(r"[\s\-]", "", m.group(1))
+                # Normalise to XX-XX-XX
+                if len(sort_code) == 6:
+                    sort_code = f"{sort_code[:2]}-{sort_code[2:4]}-{sort_code[4:]}"
+
+        if account_number is None:
+            m = account_re.search(line)
+            if m:
+                account_number = m.group(1)
+
+        if iban is None:
+            # Strip internal spaces for the IBAN candidate
+            stripped = re.sub(r"\s+", "", line)
+            m = iban_re.search(stripped)
+            if m:
+                iban = m.group(1)
+
+        if bic is None:
+            m = bic_re.search(line)
+            if m:
+                bic = m.group(1)
+
+    return {
+        "sort_code": sort_code,
+        "account_number": account_number,
+        "iban": iban,
+        "bic": bic,
+    }
+
+
 def parse_text(text):
     lines = [ln for ln in text.splitlines()]
     warnings = []

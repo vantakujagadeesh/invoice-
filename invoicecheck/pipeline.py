@@ -4,13 +4,14 @@ import json
 import os
 import re
 import sqlite3
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal
 
 from . import checks as checks_mod
 from .confidence import add_confidence_to_fields
 from .extract import extract_text, ExtractionError
-from .parse_rules import parse_text
+from .parse_rules import parse_text, find_bank_details
+from .vendor import suggest_canonical
 
 
 SHORT_WORDS = {"no", "ltd", "to", "of", "an", "by", "on", "in", "is", "at", "vat", "gst", "qty", "due",
@@ -53,6 +54,12 @@ def _conn():
         total TEXT, currency TEXT,
         decision TEXT, result_json TEXT,
         created_at TEXT NOT NULL)""")
+    # Phase 2 migrations: add bank-detail columns if they don't exist yet.
+    for col in ("sort_code", "account_number", "iban", "bic"):
+        try:
+            con.execute(f"ALTER TABLE invoices ADD COLUMN {col} TEXT")
+        except sqlite3.OperationalError:
+            pass  # column already exists
     return con
 
 
@@ -74,6 +81,87 @@ def find_duplicate(vendor, invoice_number, file_hash):
             "SELECT * FROM invoices WHERE vendor_key=? AND number_key=? AND file_hash<>? ORDER BY id DESC LIMIT 1",
             (vk, nk, file_hash)).fetchone()
     return dict(row) if row else None
+
+
+def find_near_duplicates(vendor, invoice_number, amount, invoice_date, file_hash):
+    """Find near-duplicate invoices for the same vendor.
+
+    Flags a REVIEW (not HOLD) match when ANY of:
+    - Same vendor, same amount, same invoice date (different invoice number, within ±3 days).
+    - Same vendor, invoice number Levenshtein edit distance <= 2.
+
+    Returns a list of dicts, each with id, reason, and invoice details.
+    """
+    from Levenshtein import distance as levenshtein_distance
+    from datetime import date, timedelta
+
+    vk = _key(vendor)
+    if not vk:
+        return []
+
+    matches = []
+    seen_ids = set()
+
+    with _conn() as con:
+        rows = con.execute(
+            "SELECT * FROM invoices WHERE vendor_key=? AND file_hash<>? ORDER BY id DESC",
+            (vk, file_hash)).fetchall()
+
+    for row in rows:
+        row = dict(row)
+        row_id = row["id"]
+        # Skip exact duplicates — those are handled by find_duplicate as HOLD.
+        if _key(row.get("invoice_number")) == _key(invoice_number) and _key(invoice_number):
+            continue
+
+        # Check 1: same amount + same invoice date (within ±3 days)
+        if amount is not None and invoice_date:
+            row_total = row.get("total")
+            row_result = json.loads(row["result_json"]) if row.get("result_json") else {}
+            row_date_str = None
+            if row_result.get("fields", {}).get("invoice_date"):
+                row_date_str = row_result["fields"]["invoice_date"].get("value")
+            if row_total is not None and row_date_str:
+                try:
+                    row_amount = Decimal(str(row_total))
+                    row_date = date.fromisoformat(row_date_str)
+                    cur_date = date.fromisoformat(invoice_date)
+                    if row_amount == Decimal(str(amount)) and abs((row_date - cur_date).days) <= 3:
+                        if row_id not in seen_ids:
+                            seen_ids.add(row_id)
+                            matches.append({
+                                "id": row_id,
+                                "vendor": row.get("vendor"),
+                                "invoice_number": row.get("invoice_number"),
+                                "total": row.get("total"),
+                                "created_at": row.get("created_at"),
+                                "reason": (
+                                    f"same vendor, same amount ({amount}), "
+                                    f"invoice date within 3 days (#{row_id} dated {row_date_str})"
+                                ),
+                            })
+                except (ValueError, Exception):
+                    pass
+
+        # Check 2: invoice number edit distance <= 2
+        if invoice_number and row.get("invoice_number"):
+            dist = levenshtein_distance(invoice_number, row["invoice_number"])
+            if dist <= 2 and row_id not in seen_ids:
+                seen_ids.add(row_id)
+                matches.append({
+                    "id": row_id,
+                    "vendor": row.get("vendor"),
+                    "invoice_number": row.get("invoice_number"),
+                    "total": row.get("total"),
+                    "created_at": row.get("created_at"),
+                    "reason": (
+                        f"same vendor, invoice number "
+                        f"'{invoice_number}' vs '{ row['invoice_number']}' "
+                        f"(edit distance {dist})"
+                    ),
+                })
+
+    return matches
 
 
 def _find_same_file(file_hash):
@@ -153,9 +241,57 @@ def process_file(path, original_name):
 
     vendor = f["vendor"]["value"] if f.get("vendor") else None
     number = f["invoice_number"]["value"] if f.get("invoice_number") else None
+    amount = f["total"]["value"] if f.get("total") else None
+    invoice_date = f["invoice_date"]["value"] if f.get("invoice_date") else None
+
     dup = find_duplicate(vendor, number, file_hash) if vendor and number else None
 
-    outcome = checks_mod.run_checks(parsed, duplicate_of=dup)
+    # --- Near-duplicate detection (Task 4) ---
+    near_dups = find_near_duplicates(vendor, number, amount, invoice_date, file_hash) if vendor else []
+
+    # --- Bank-detail extraction (Task 5) ---
+    lines = text.splitlines()
+    bank_details = find_bank_details(lines)
+
+    # Compare bank details with the most recent invoice from the same vendor.
+    bank_change = None
+    vk = _key(vendor)
+    if vk and any(bank_details[k] for k in bank_details):
+        with _conn() as con:
+            prev_row = con.execute(
+                "SELECT * FROM invoices WHERE vendor_key=? AND file_hash<>? ORDER BY id DESC LIMIT 1",
+                (vk, file_hash)).fetchone()
+        if prev_row:
+            prev_row = dict(prev_row)
+            prev_id = prev_row["id"]
+            for field in ("sort_code", "account_number", "iban", "bic"):
+                new_val = bank_details.get(field)
+                old_val = prev_row.get(field)
+                if new_val and old_val and new_val != old_val:
+                    bank_change = {
+                        "prev_invoice_id": prev_id,
+                        "field": field,
+                        "old": old_val,
+                        "new": new_val,
+                    }
+                    break  # report the first differing field
+
+    # --- Vendor canonical suggestion (Task 6) ---
+    vendor_canonical_suggestion = None
+    if vendor:
+        with _conn() as con:
+            existing_rows = con.execute(
+                "SELECT DISTINCT vendor FROM invoices WHERE vendor IS NOT NULL"
+            ).fetchall()
+        existing_vendors = [r["vendor"] for r in existing_rows if r["vendor"]]
+        vendor_canonical_suggestion = suggest_canonical(vendor, existing_vendors)
+
+    outcome = checks_mod.run_checks(
+        parsed,
+        duplicate_of=dup,
+        near_duplicates=near_dups if near_dups else None,
+        bank_detail_change=bank_change,
+    )
 
     # --- Confidence scoring ---
     f_with_conf = add_confidence_to_fields(
@@ -178,6 +314,9 @@ def process_file(path, original_name):
         "decision": outcome["decision"],
         "decision_text": outcome["decision_text"],
         "checks": outcome["checks"],
+        "near_duplicates": near_dups,
+        "bank_detail_change": bank_change,
+        "vendor_canonical_suggestion": vendor_canonical_suggestion,
         "created_at": created,
         "note": None,
     }
@@ -186,10 +325,13 @@ def process_file(path, original_name):
     with _conn() as con:
         cur = con.execute(
             """INSERT INTO invoices (file_hash, original_name, vendor, vendor_key, invoice_number, number_key,
-               total, currency, decision, result_json, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+               total, currency, decision, result_json, created_at,
+               sort_code, account_number, iban, bic) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (file_hash, original_name, vendor, _key(vendor), number, _key(number),
              str(total) if total is not None else None, currency if currency and "MIXED" not in currency else None,
-             outcome["decision"], json.dumps(result), created))
+             outcome["decision"], json.dumps(result), created,
+             bank_details.get("sort_code"), bank_details.get("account_number"),
+             bank_details.get("iban"), bank_details.get("bic")))
         result["id"] = cur.lastrowid
         con.execute("UPDATE invoices SET result_json=? WHERE id=?", (json.dumps(result), result["id"]))
     return result

@@ -33,9 +33,11 @@ def _close(a, b):
     return abs(a - b) <= TOLERANCE
 
 
-def run_checks(parsed, duplicate_of=None, today=None):
+def run_checks(parsed, duplicate_of=None, near_duplicates=None, bank_detail_change=None, today=None):
     """parsed: output of parse_rules.parse_text or the LLM extractor.
     duplicate_of: an earlier invoice record with the same vendor and number, or None.
+    near_duplicates: list of near-duplicate invoice dicts, or None.
+    bank_detail_change: dict with keys prev_invoice_id, field, old, new — or None.
     Returns {"decision": ..., "checks": [...]}."""
     today = today or date.today()
     f = parsed["fields"]
@@ -48,6 +50,21 @@ def run_checks(parsed, duplicate_of=None, today=None):
             "duplicate", HOLD,
             f"Same vendor and invoice number already processed (file {duplicate_of['created_at']}, "
             f"total {duplicate_of['total']} {duplicate_of['currency'] or ''}). Check before paying."))
+
+    # Near-duplicate: same vendor with similar amount+date or similar invoice number.
+    if near_duplicates:
+        for nd in near_duplicates:
+            reason = nd.get("reason", "")
+            ref_id = nd.get("id", "?")
+            msg = f"Near-duplicate of invoice #{ref_id}: {reason}"
+            checks.append(_check("near_duplicate", REVIEW, msg))
+
+    # Bank-detail change: possible payment-redirect fraud.
+    if bank_detail_change:
+        prev_id = bank_detail_change.get("prev_invoice_id", "?")
+        checks.append(_check(
+            "bank_detail_change", REVIEW,
+            f"possible payment-redirect fraud — bank details differ from invoice #{prev_id}"))
 
     # A scan that OCR could not read is never safe, whatever the fields say.
     quality = parsed.get("ocr_quality")

@@ -48,7 +48,60 @@ error path (`LLMExtractionError`), and source-text verification were validated i
 Confidence scores are computed for all runs; with LLM unavailable, the extractor-agreement signal
 contributes 0.5 to every field score.
 
-## What was added in Phase 1
+## Phase 2 results
+
+Commands run:
+```
+python tests/run_samples.py && python -m pytest tests -q
+```
+
+**run_samples.py: 20/20 pass** (all prior tests unchanged — Phase 2 adds new checks but does not
+alter existing decision logic for any of the 20 test invoices, since none of the samples have prior
+bank-detail records or near-duplicate pairs in the same run).
+
+**pytest: 10/10 unit tests pass.** (original 8 + 2 new Phase 2 tests)
+
+New unit tests:
+
+| Test | What it checks | Result |
+|------|---------------|--------|
+| `test_find_near_duplicates_edit_distance_1` | INV-2026-002 vs seeded INV-2026-001, same vendor → edit-distance match | PASS |
+| `test_find_bank_details_sort_code_and_iban` | Lines with Sort Code, Account, IBAN, BIC parsed correctly | PASS |
+
+## What was added in Phase 2
+
+- `invoicecheck/vendor.py` — `suggest_canonical` using `rapidfuzz.fuzz.WRatio`, threshold 85 %.
+- `invoicecheck/parse_rules.py` — `find_bank_details(lines)` extracts sort code, account number,
+  IBAN, BIC/SWIFT using labelled regex patterns.
+- `invoicecheck/pipeline.py`:
+  - `find_near_duplicates` — queries the register for same-vendor invoices with matching amount+date
+    (±3 days) or invoice-number edit distance ≤ 2 (python-Levenshtein).
+  - `process_file` now calls `find_near_duplicates`, `find_bank_details`, bank-detail change detection,
+    and `suggest_canonical`. Results are stored in the result dict and in the DB (four new columns:
+    `sort_code`, `account_number`, `iban`, `bic`, added via `ALTER TABLE … IF NOT EXISTS`).
+  - `run_checks` signature extended: `near_duplicates`, `bank_detail_change` parameters added.
+- `invoicecheck/checks.py` — two new check names:
+  - `near_duplicate` (status REVIEW) — fires when near_duplicates is non-empty.
+  - `bank_detail_change` (status REVIEW) — fires when bank_detail_change is non-None, with the
+    message "possible payment-redirect fraud — bank details differ from invoice #N".
+- `templates/index.html`:
+  - Vendor field row shows "Did you mean [canonical name]? (do not merge automatically)" when
+    `vendor_canonical_suggestion` is set and differs from the extracted vendor.
+  - New "Near-duplicate matches" table shown below the checks card when near-duplicates exist.
+- `requirements.txt` — added `python-Levenshtein>=0.23` and `rapidfuzz>=3.0`.
+
+## Known gaps from Phase 2
+
+- **Near-duplicate date window is fixed at ±3 days.** The council may want a different window.
+- **Bank-detail extraction is label-dependent.** It finds labelled sort codes ("Sort Code: XX-XX-XX")
+  and labelled account numbers. Unlabelled bare numbers will not be found.
+- **No IBAN checksum validation.** The IBAN regex matches the format; it does not verify the check
+  digits. A single transposition that keeps the format valid would not be caught.
+- **Vendor canonical suggestion does not auto-merge.** This is intentional per the spec.
+- **No test invoices exercise bank-detail change detection end-to-end.** The unit test covers parsing;
+  the pipeline change-detection path is covered by code review only.
+
+
 
 - `invoicecheck/llm_extract.py` — Anthropic API caller, strict JSON schema, source-text verification,
   `LLMUnavailable` / `LLMExtractionError` exceptions.

@@ -8,8 +8,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 os.environ.setdefault("INVOICECHECK_DATA", tempfile.mkdtemp(prefix="ic-unit-"))
 
-from invoicecheck.parse_rules import parse_date_token, last_amount, find_invoice_number  # noqa: E402
-from invoicecheck.pipeline import _key, text_quality  # noqa: E402
+from invoicecheck.parse_rules import parse_date_token, last_amount, find_invoice_number, find_bank_details  # noqa: E402
+from invoicecheck.pipeline import _key, text_quality, find_near_duplicates  # noqa: E402
 from invoicecheck.checks import run_checks, HOLD  # noqa: E402
 
 
@@ -57,3 +57,73 @@ def test_duplicate_always_holds_even_if_everything_else_passes():
 def test_text_quality_separates_clean_from_garbage():
     assert text_quality("Invoice No: INV-2026-0142 Total Due 595.10") > 0.9
     assert text_quality("a i % ve ot x oan Cs : 4 a a eee eo") < 0.6
+
+
+# --- Phase 2 tests ---
+
+def test_find_near_duplicates_edit_distance_1(tmp_path):
+    """An invoice number that differs by one character triggers a near-duplicate REVIEW."""
+    import sqlite3, json
+    from datetime import datetime, timezone
+
+    # Patch DATA_DIR to a temp DB so we don't pollute any real register.
+    db_path = str(tmp_path / "register.db")
+    import invoicecheck.pipeline as pipe
+    original_db = pipe.DB_PATH
+    original_dir = pipe.DATA_DIR
+    pipe.DB_PATH = db_path
+    pipe.DATA_DIR = str(tmp_path)
+    try:
+        # Seed the DB with one invoice.
+        con = sqlite3.connect(db_path)
+        con.execute("""CREATE TABLE invoices (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            file_hash TEXT NOT NULL,
+            original_name TEXT,
+            vendor TEXT, vendor_key TEXT,
+            invoice_number TEXT, number_key TEXT,
+            total TEXT, currency TEXT,
+            decision TEXT, result_json TEXT,
+            created_at TEXT NOT NULL,
+            sort_code TEXT, account_number TEXT, iban TEXT, bic TEXT)""")
+        created = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+        result_json = json.dumps({
+            "fields": {"invoice_date": {"value": "2026-03-01"}},
+        })
+        # Use pipe._key to compute the correct vendor_key
+        vk = pipe._key("ACME Ltd")
+        nk = pipe._key("INV-2026-001")
+        con.execute(
+            "INSERT INTO invoices (file_hash, vendor, vendor_key, invoice_number, number_key, "
+            "total, currency, decision, result_json, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            ("aaaa", "ACME Ltd", vk, "INV-2026-001", nk,
+             "500.00", "GBP", "SAFE", result_json, created))
+        con.commit()
+        con.close()
+
+        # Invoice with number differing by 1 character (INV-2026-002 vs INV-2026-001 -> distance 1)
+        matches = pipe.find_near_duplicates(
+            "ACME Ltd", "INV-2026-002", Decimal("500.00"), "2026-03-05", "bbbb"
+        )
+        assert len(matches) >= 1, "Expected at least one near-duplicate match"
+        # Verify none are flagged as exact (different number_key)
+        assert any("edit distance 1" in m["reason"] for m in matches), \
+            f"Expected edit-distance reason, got: {[m['reason'] for m in matches]}"
+    finally:
+        pipe.DB_PATH = original_db
+        pipe.DATA_DIR = original_dir
+
+
+def test_find_bank_details_sort_code_and_iban():
+    """find_bank_details correctly extracts a sort code and an IBAN."""
+    lines = [
+        "Sort Code: 20-00-00",
+        "Account Number: 12345678",
+        "IBAN: GB29NWBK60161331926819",
+        "BIC: NWBKGB2L",
+    ]
+    result = find_bank_details(lines)
+    assert result["sort_code"] == "20-00-00", f"Got sort_code={result['sort_code']!r}"
+    assert result["account_number"] == "12345678", f"Got account_number={result['account_number']!r}"
+    assert result["iban"] == "GB29NWBK60161331926819", f"Got iban={result['iban']!r}"
+    assert result["bic"] == "NWBKGB2L", f"Got bic={result['bic']!r}"

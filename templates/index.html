@@ -64,7 +64,7 @@
         <p class="note">Read by: {{ result.extraction_method }}. Check each value against the document before approving.</p>
         <table>
           <tr><th>Field</th><th>Value</th><th>Where it came from</th><th class="num">Confidence</th></tr>
-          <tr><td>Vendor</td><td>{{ f.vendor.value if f.vendor else "—" }}</td><td class="src">{{ f.vendor.source if f.vendor else "" }}</td><td class="num">{% if f.vendor and f.vendor.confidence is defined %}{{ (f.vendor.confidence * 100)|round|int }}%{% else %}—{% endif %}</td></tr>
+          <tr><td>Vendor</td><td>{{ f.vendor.value if f.vendor else "—" }}{% if result.vendor_canonical_suggestion and result.vendor_canonical_suggestion != (f.vendor.value if f.vendor else "") %}<br><span class="note">Did you mean <strong>{{ result.vendor_canonical_suggestion }}</strong>? (do not merge automatically)</span>{% endif %}</td><td class="src">{{ f.vendor.source if f.vendor else "" }}</td><td class="num">{% if f.vendor and f.vendor.confidence is defined %}{{ (f.vendor.confidence * 100)|round|int }}%{% else %}—{% endif %}</td></tr>
           <tr><td>Invoice number</td><td>{{ f.invoice_number.value if f.invoice_number else "—" }}</td><td class="src">{{ f.invoice_number.source if f.invoice_number else "" }}</td><td class="num">{% if f.invoice_number and f.invoice_number.confidence is defined %}{{ (f.invoice_number.confidence * 100)|round|int }}%{% else %}—{% endif %}</td></tr>
           <tr><td>Invoice date</td><td>{{ f.invoice_date.value if f.invoice_date else "—" }}</td><td class="src">{{ f.invoice_date.source if f.invoice_date else "" }}</td><td class="num">{% if f.invoice_date and f.invoice_date.confidence is defined %}{{ (f.invoice_date.confidence * 100)|round|int }}%{% else %}—{% endif %}</td></tr>
           <tr><td>Due date</td><td>{{ f.due_date.value if f.due_date else "—" }}</td><td class="src">{{ f.due_date.source if f.due_date else "" }}</td><td class="num">{% if f.due_date and f.due_date.confidence is defined %}{{ (f.due_date.confidence * 100)|round|int }}%{% else %}—{% endif %}</td></tr>
@@ -105,6 +105,25 @@
           {% endfor %}
         </table>
         <p class="note">HOLD means a likely duplicate. REVIEW means a person must confirm before payment. SAFE means the automated checks passed; a clerk still confirms the fields against the document.</p>
+      </div>
+    {% endif %}
+
+    {% if result.near_duplicates %}
+      <div class="card">
+        <h2>Near-duplicate matches ({{ result.near_duplicates|length }})</h2>
+        <table>
+          <tr><th>#</th><th>Vendor</th><th>Invoice number</th><th class="num">Total</th><th>Reason</th><th>Processed</th></tr>
+          {% for nd in result.near_duplicates %}
+          <tr>
+            <td><a href="/invoice/{{ nd.id }}">{{ nd.id }}</a></td>
+            <td>{{ nd.vendor or "—" }}</td>
+            <td>{{ nd.invoice_number or "—" }}</td>
+            <td class="num">{{ nd.total or "—" }}</td>
+            <td>{{ nd.reason }}</td>
+            <td class="note">{{ nd.created_at }}</td>
+          </tr>
+          {% endfor %}
+        </table>
       </div>
     {% endif %}
   {% endif %}

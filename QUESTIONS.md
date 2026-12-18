@@ -102,3 +102,25 @@ used at all.
     but only because one was deliberately introduced. A real handwritten invoice with correct
     arithmetic would pass. Is that acceptable? Assumed: yes, checks are arithmetic-based, not
     format-based.
+
+## New open questions from Phase 2
+
+26. **Near-duplicate date window**: The current window is ±3 days. Should it be wider (e.g. ±7 days
+    for invoices that arrive late) or narrower? Assumed: 3 days is a reasonable start.
+
+27. **Bank-detail change threshold**: Currently any populated field that differs from the previous
+    invoice triggers REVIEW. Should some fields be more authoritative than others (e.g. IBAN over
+    sort code)? Assumed: first differing populated field triggers the flag.
+
+28. **Vendor canonical threshold**: The 85 % WRatio threshold was chosen to avoid false positives.
+    Should it be configurable per council? Assumed: 85 % is a sensible default for English company
+    names.
+
+29. **Bank-detail change notification**: Should a clerk be explicitly prompted to contact the vendor
+    to verify new bank details before marking the invoice as checked? Currently it is a REVIEW
+    reason only. Assumed: a human must handle this.
+
+30. **Vendor master list**: Phase 2 uses the register itself as the canonical vendor list (fuzzy
+    match against previously seen names). The council may have an authoritative supplier master list.
+    Should canonical names come from that instead? Assumed: register-based is a safe default for the
+    prototype.

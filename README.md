@@ -40,6 +40,18 @@ Full list in `QUESTIONS.md`. The main ones:
   - **REVIEW**: something is missing, inconsistent or ambiguous. A person must look.
   - **SAFE**: every automated check passed. The clerk still confirms the fields.
 
+Phase 2 adds three fraud-detection features that run on every invoice:
+
+- **Near-duplicate detection**: if the same vendor has a prior invoice with the same amount and
+  date (within ±3 days), or a similar invoice number (Levenshtein edit distance ≤ 2), the invoice
+  is flagged REVIEW with the matching invoice linked. Only an exact vendor + number match is HOLD.
+- **Bank-detail change detection**: sort code, account number, IBAN and BIC/SWIFT are extracted
+  from the invoice text. If any populated field differs from the most recent invoice for the same
+  vendor, a REVIEW check is added with the message "possible payment-redirect fraud".
+- **Vendor canonical suggestion**: fuzzy matching (WRatio ≥ 85 %) against all known vendor names
+  in the register. If a close match is found, a note appears near the vendor field:
+  "Did you mean [canonical name]? (do not merge automatically)".
+
 A register of every processed invoice is kept in SQLite, which is what makes the duplicate check work.
 
 **How it reads invoices.**
@@ -110,11 +122,12 @@ The register lives on the container's disk and is lost on redeploy. See QUESTION
 ```
 app.py                      Flask routes (upload, result, register page)
 invoicecheck/extract.py     file -> text (text layer, OCR fallback)
-invoicecheck/parse_rules.py text -> candidate fields and line items
+invoicecheck/parse_rules.py text -> candidate fields, line items, bank details
 invoicecheck/llm_extract.py LLM extractor (Anthropic API, optional, requires env vars)
 invoicecheck/confidence.py  per-field confidence scoring (verbatim, cross-check, agreement)
 invoicecheck/checks.py      candidate fields -> SAFE / REVIEW / HOLD with reasons
-invoicecheck/pipeline.py    glue, duplicate register (SQLite)
+invoicecheck/pipeline.py    glue, duplicate register (SQLite), near-duplicate & bank-detail checks
+invoicecheck/vendor.py      fuzzy vendor name matching (rapidfuzz)
 templates/index.html        the single page the clerk uses
 tests/                      sample generator, sample runner, unit tests
 tests/eval/                 evaluation harness: answer_key.json, run_eval.py, last_eval.json
@@ -157,13 +170,12 @@ and JSON validation paths. The checks sit on top of it unchanged.
    against a hand-checked answer key. Without this, every accuracy claim is a guess.
 2. **Test the LLM extractor** with a real API key against the answer key and add its precision/recall
    to VERIFICATION.md.
-3. **Improve duplicate detection**: match on amount plus date plus vendor, to catch a re-issued invoice
-   with a new number. Show near-matches as REVIEW rather than HOLD.
-4. **Bank-detail change detection**: flag when a vendor's bank account differs from earlier invoices.
-5. **Persist safely**: a real database, authentication, an audit trail of who approved what, and a
+3. **Persist safely**: a real database, authentication, an audit trail of who approved what, and a
    decision on where data is hosted.
-6. **Export** approved invoices in the payment system's format.
-7. **Show confidence in the UI**: each field should show its confidence score next to the evidence.
+4. **Export** approved invoices in the payment system's format.
+5. **Batch upload** and background processing.
+6. **Dashboard** with duplicate counts, REVIEW reasons, and time-to-decision metrics.
+7. **Side-by-side viewer**: rendered PDF page on the left, extracted fields on the right, each linked to its evidence.
 
 ## Demo: <link to a 3–5 minute video>
 
