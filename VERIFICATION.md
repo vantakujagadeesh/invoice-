@@ -90,7 +90,58 @@ New unit tests:
   - New "Near-duplicate matches" table shown below the checks card when near-duplicates exist.
 - `requirements.txt` — added `python-Levenshtein>=0.23` and `rapidfuzz>=3.0`.
 
-## Known gaps from Phase 2
+## Phase 3 results
+
+Commands run:
+```
+python tests/run_samples.py && python -m pytest tests -q
+```
+
+**run_samples.py: 20/20 pass** (all prior tests pass unchanged — Phase 3 adds routes and DB migrations but does not alter extraction or check logic).
+
+**pytest: 10/10 unit tests pass.** (unchanged from Phase 2)
+
+### What was added in Phase 3
+
+- `invoicecheck/db.py` — full DB layer: `get_conn()`, `apply_migrations()`, `schema_versions` table, two migrations, `get_user_by_username`, `get_user_by_id`, `append_audit`, `get_audit_for_invoice`, `get_invoice_row`, `set_invoice_status`, `get_approved_invoices`, `db_ping`. Postgres-compatible SQL throughout; SQLite is the default.
+- **Migration 1**: creates `invoices`, `users`, `audit_log` tables and seeds demo users `clerk/clerk123` and `approver/approver123` (passwords hashed with `pbkdf2:sha256`).
+- **Migration 2**: adds `status TEXT DEFAULT 'pending'` and `invoice_date TEXT` columns to `invoices` (upgrade path for existing DBs).
+- `app.py` refactored:
+  - `flask-login` integration: `LoginManager`, `User` class, `load_user`, session-based auth.
+  - `GET /login`, `POST /login`, `GET /logout` routes.
+  - `POST /batch_upload` — accepts multiple files or one ZIP, queues tasks to `ThreadPoolExecutor(max_workers=4)`, returns `{"job_id": "..."}` immediately.
+  - `GET /batch/<job_id>` — returns `{"total", "done", "results"}` from in-memory dict.
+  - `POST /invoice/<id>/action` — clerk can set `checked` on REVIEW; approver can set `approved`/`rejected` on non-HOLD. Every change appended to `audit_log`.
+  - `GET /invoice/<id>/audit` — plain HTML audit trail.
+  - `GET /export/csv` and `GET /export/json` — approver-only; JSON export has `{"schema_version": 1, "invoices": [...]}`.
+  - `GET /health` — no login; returns `{"status":"ok","db":"ok"|"error","version":"1.0.0"}`.
+- `templates/login.html` — login form with demo credentials labelled "demo — do not use with real data".
+- `templates/audit.html` — audit trail display.
+- `templates/index.html` — header with username/role/logout link, batch upload section with JS polling, action buttons by role, export links for approvers, `status` column in recent-invoices table.
+- `requirements.txt` — added `flask-login>=0.6`, `werkzeug>=3.0`, `psycopg2-binary>=2.9`.
+
+### App smoke tests (run inline, not in pytest suite)
+
+| Test | Result |
+|------|--------|
+| `GET /health` → 200 `{"status":"ok","db":"ok","version":"1.0.0"}` | pass |
+| `GET /` unauthenticated → 302 redirect | pass |
+| `GET /login` → 200 | pass |
+| `POST /login` clerk/clerk123 → 200 | pass |
+| `GET /` after login → 200 | pass |
+| `GET /export/csv` as approver → 200 | pass |
+| `GET /export/json` as approver → 200, `schema_version: 1` | pass |
+
+## Known gaps from Phase 3
+
+- **Batch job state is in-memory** and lost on server restart. Acceptable for the prototype; production would use a persistent task queue (Celery, RQ).
+- **Demo credentials are seeded in migration 1.** Production deployment must change these or add a user-management route.
+- **`SECRET_KEY` defaults to a dev string.** Must be set via env var in any real deployment.
+- **Postgres path is not tested** (no Postgres server in the build environment). The SQL is Postgres-compatible by design; `psycopg2-binary` is installed.
+- **No session timeout.** Flask-Login defaults to browser-session cookies. For council use, a timeout should be configured.
+- **Export includes all approved invoices with no date filter.** For large registers, pagination or a date range filter would be needed.
+
+
 
 - **Near-duplicate date window is fixed at ±3 days.** The council may want a different window.
 - **Bank-detail extraction is label-dependent.** It finds labelled sort codes ("Sort Code: XX-XX-XX")

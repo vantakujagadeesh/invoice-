@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Invoice check — Log in</title>
+<style>
+  :root { --ink:#1b1b1b; --muted:#666; --line:#e2e2e2; --hold:#a4262c; --holdbg:#fde8e8; }
+  * { box-sizing: border-box; }
+  body { font: 15px/1.45 system-ui, sans-serif; color: var(--ink); margin: 0; background: #fafafa; }
+  main { max-width: 420px; margin: 80px auto; padding: 0 16px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 24px; }
+  label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; color: var(--muted); }
+  input[type=text], input[type=password] {
+    width: 100%; padding: 9px 10px; border: 1px solid var(--line); border-radius: 6px;
+    font-size: 15px; margin-bottom: 14px;
+  }
+  button { background: #1f4fbf; color: #fff; border: 0; border-radius: 6px;
+           padding: 10px 20px; font-size: 15px; cursor: pointer; width: 100%; }
+  .error { background: var(--holdbg); color: var(--hold); border: 1px solid var(--hold);
+           border-radius: 6px; padding: 10px 12px; margin-bottom: 14px; font-size: 14px; }
+  .demo-box { background: #fffbe6; border: 1px solid #f0d060; border-radius: 6px;
+              padding: 12px 14px; margin-top: 20px; font-size: 13px; }
+  .demo-box strong { display: block; margin-bottom: 6px; }
+  code { font-family: ui-monospace, monospace; background: #f4f4f4; padding: 1px 4px; border-radius: 3px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Invoice check</h1>
+  <p class="sub">Sign in to continue.</p>
+
+  <div class="card">
+    {% with messages = get_flashed_messages() %}
+      {% if messages %}
+        {% for m in messages %}
+          <div class="error">{{ m }}</div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    <form method="post" action="/login">
+      <label for="username">Username</label>
+      <input type="text" id="username" name="username" autocomplete="username" required>
+
+      <label for="password">Password</label>
+      <input type="password" id="password" name="password" autocomplete="current-password" required>
+
+      <button type="submit">Log in</button>
+    </form>
+  </div>
+
+  <div class="demo-box">
+    <strong>⚠ Demo credentials — do not use with real invoice data</strong>
+    Clerk: <code>clerk</code> / <code>clerk123</code><br>
+    Approver: <code>approver</code> / <code>approver123</code>
+  </div>
+</main>
+</body>
+</html>

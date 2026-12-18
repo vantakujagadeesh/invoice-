@@ -103,7 +103,23 @@ used at all.
     arithmetic would pass. Is that acceptable? Assumed: yes, checks are arithmetic-based, not
     format-based.
 
-## New open questions from Phase 2
+## New open questions from Phase 3
+
+31. **User management**: The prototype seeds two demo accounts. In production, who can add or remove users, and should there be a self-service registration or admin-only user creation? Assumed: admin-only, to be implemented when real roles are confirmed.
+
+32. **Session timeout**: How long should a clerk session stay active before requiring re-login? Assumed: browser-session duration only (no explicit timeout). The council's IT policy likely mandates a timeout.
+
+33. **Batch upload limits**: Is there a maximum number of files per batch, or a maximum total upload size? Currently capped at 50 MB per request. Assumed: 50 files or 50 MB, whichever comes first; adjust when volume is known.
+
+34. **Export format**: Does the payment system accept CSV, JSON, or neither? The current exports are structured for human review. Integration with the payment system would need the specific field names and format it expects.
+
+35. **Audit log retention**: How long must the audit trail be kept? Currently stored in SQLite (lost on redeploy). Production requires a persistent database with a backup strategy.
+
+36. **HOLD invoice workflow**: Can an approver ever override a HOLD decision (e.g. after confirming with the supplier that the invoice is not a duplicate)? Currently HOLD invoices cannot be approved. This may need a supervisor override role.
+
+37. **Secret key management**: The Flask `SECRET_KEY` defaults to a dev string. For production, this must be set via env var and rotated. Assumed: ops responsibility.
+
+
 
 26. **Near-duplicate date window**: The current window is ±3 days. Should it be wider (e.g. ±7 days
     for invoices that arrive late) or narrower? Assumed: 3 days is a reasonable start.

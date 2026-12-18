@@ -27,6 +27,27 @@ Full list in `QUESTIONS.md`. The main ones:
 - "Safe to approve" means the automated checks passed. A clerk still confirms the fields against the document.
 - Nothing is paid or approved by this tool. It only sorts invoices.
 
+## Phase 3 additions (workflow and operations)
+
+**Login and roles.** Every page requires a login. Two demo accounts are seeded automatically:
+
+| Role | Username | Password | What they can do |
+|------|----------|----------|-----------------|
+| Clerk | `clerk` | `clerk123` | Mark REVIEW invoices as `checked` |
+| Approver | `approver` | `approver123` | Approve or reject non-HOLD invoices; download exports |
+
+⚠ These are **demo credentials**. Do not use with real invoice data.
+
+**Audit log.** Every status change is recorded with who, what, when, and before/after values. View it at `GET /invoice/<id>/audit`.
+
+**Batch upload.** The home page has a batch upload form that accepts multiple files or a single ZIP. Files are processed in background threads (up to 4 at once). A progress bar polls `GET /batch/<job_id>` every 2 seconds and renders results inline when done. No external task queue.
+
+**Exports.** Approvers see download links for all approved invoices as CSV (`GET /export/csv`) and JSON (`GET /export/json`). The JSON export includes `{"schema_version": 1, "invoices": [...]}`.
+
+**Health endpoint.** `GET /health` returns `{"status": "ok", "db": "ok"|"error", "version": "1.0.0"}`. No login required. Suitable for uptime monitoring.
+
+**Database migrations.** All DB code is in `invoicecheck/db.py`. A `schema_versions` table tracks which migrations have run. On startup, any pending migrations are applied in order. Supports SQLite (default) and Postgres (set `DATABASE_URL=postgres://...`). To use Postgres, set `DATABASE_URL` and ensure `psycopg2-binary` is installed.
+
 ## What I built and how to run it
 
 **What it does.** A clerk uploads a PDF, PNG, JPG, TIFF or TXT invoice. The app shows:
@@ -101,6 +122,7 @@ it used, so a clerk can see why an invoice was flagged.
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
 python app.py                      # http://127.0.0.1:8000
+# Log in: clerk/clerk123 or approver/approver123 (demo credentials — see above)
 ```
 
 **Run the tests**
@@ -120,7 +142,8 @@ The register lives on the container's disk and is lost on redeploy. See QUESTION
 **Layout**
 
 ```
-app.py                      Flask routes (upload, result, register page)
+app.py                      Flask routes (upload, result, login, batch, exports, health)
+invoicecheck/db.py          DB layer: migrations, user/audit helpers, Postgres/SQLite support
 invoicecheck/extract.py     file -> text (text layer, OCR fallback)
 invoicecheck/parse_rules.py text -> candidate fields, line items, bank details
 invoicecheck/llm_extract.py LLM extractor (Anthropic API, optional, requires env vars)
@@ -128,7 +151,9 @@ invoicecheck/confidence.py  per-field confidence scoring (verbatim, cross-check,
 invoicecheck/checks.py      candidate fields -> SAFE / REVIEW / HOLD with reasons
 invoicecheck/pipeline.py    glue, duplicate register (SQLite), near-duplicate & bank-detail checks
 invoicecheck/vendor.py      fuzzy vendor name matching (rapidfuzz)
-templates/index.html        the single page the clerk uses
+templates/index.html        the main page (upload, results, batch upload, action buttons)
+templates/login.html        login page with demo credentials label
+templates/audit.html        audit trail for one invoice
 tests/                      sample generator, sample runner, unit tests
 tests/eval/                 evaluation harness: answer_key.json, run_eval.py, last_eval.json
 samples/                    generated test invoices (PDFs)
@@ -163,6 +188,21 @@ decision itself. I ran every test, read the failing output, and made the fixes l
 I did **not** build an LLM-based extractor initially, but Phase 1 added it. The code path is behind
 two env var gates and was tested offline (without a real API key) by verifying the env-var guard
 and JSON validation paths. The checks sit on top of it unchanged.
+
+**New routes (Phase 3)**
+
+| Route | Auth | Description |
+|-------|------|-------------|
+| `GET /login` | — | Login page with demo credentials label |
+| `POST /login` | — | Authenticate and set session cookie |
+| `GET /logout` | any | Clear session and redirect to login |
+| `POST /batch_upload` | any | Upload multiple files or a ZIP; returns `{"job_id": "..."}` |
+| `GET /batch/<job_id>` | any | Poll batch job: `{"total": N, "done": M, "results": [...]}` |
+| `POST /invoice/<id>/action` | clerk/approver | Set status (`checked`, `approved`, `rejected`) |
+| `GET /invoice/<id>/audit` | any | Audit trail for one invoice |
+| `GET /export/csv` | approver | Download approved invoices as CSV |
+| `GET /export/json` | approver | Download approved invoices as JSON (schema v1) |
+| `GET /health` | — | Health check: `{"status":"ok","db":"ok"\|"error","version":"1.0.0"}` |
 
 ## What I'd do next with more time
 

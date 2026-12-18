@@ -9,6 +9,7 @@ from decimal import Decimal
 
 from . import checks as checks_mod
 from .confidence import add_confidence_to_fields
+from .db import get_conn as _db_get_conn
 from .extract import extract_text, ExtractionError
 from .parse_rules import parse_text, find_bank_details
 from .vendor import suggest_canonical
@@ -42,25 +43,16 @@ DB_PATH = os.path.join(DATA_DIR, "register.db")
 
 
 def _conn():
-    os.makedirs(DATA_DIR, exist_ok=True)
-    con = sqlite3.connect(DB_PATH)
-    con.row_factory = sqlite3.Row
-    con.execute("""CREATE TABLE IF NOT EXISTS invoices (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        file_hash TEXT NOT NULL,
-        original_name TEXT,
-        vendor TEXT, vendor_key TEXT,
-        invoice_number TEXT, number_key TEXT,
-        total TEXT, currency TEXT,
-        decision TEXT, result_json TEXT,
-        created_at TEXT NOT NULL)""")
-    # Phase 2 migrations: add bank-detail columns if they don't exist yet.
-    for col in ("sort_code", "account_number", "iban", "bic"):
-        try:
-            con.execute(f"ALTER TABLE invoices ADD COLUMN {col} TEXT")
-        except sqlite3.OperationalError:
-            pass  # column already exists
-    return con
+    """Return a DB connection. Delegates to db.py which handles migrations."""
+    # Keep DATA_DIR/DB_PATH in sync with db.py's view of the world.
+    from . import db as _db_mod
+    _db_mod.DATA_DIR = DATA_DIR
+    _db_mod.SQLITE_PATH = DB_PATH
+    conn = _db_get_conn()
+    # Ensure migrations have run (idempotent).
+    from .db import apply_migrations
+    apply_migrations(conn)
+    return conn
 
 
 def _key(s):
@@ -346,6 +338,6 @@ def get_invoice(invoice_id):
 def recent(limit=20):
     with _conn() as con:
         rows = con.execute(
-            "SELECT id, original_name, vendor, invoice_number, total, currency, decision, created_at "
+            "SELECT id, original_name, vendor, invoice_number, total, currency, decision, status, created_at "
             "FROM invoices ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
     return [dict(r) for r in rows]

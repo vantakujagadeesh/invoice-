@@ -8,12 +8,19 @@
   :root { --ok:#1d7a3a; --okbg:#e7f5ec; --rev:#9a5b00; --revbg:#fff4df; --hold:#a4262c; --holdbg:#fde8e8; --ink:#1b1b1b; --muted:#666; --line:#e2e2e2; }
   * { box-sizing: border-box; }
   body { font: 15px/1.45 system-ui, sans-serif; color: var(--ink); margin: 0; background: #fafafa; }
+  header { background: #1f4fbf; color: #fff; padding: 10px 24px; display: flex; justify-content: space-between; align-items: center; }
+  header h1 { font-size: 18px; margin: 0; }
+  header .user-info { font-size: 13px; }
+  header a { color: #cdd8ff; text-decoration: none; }
+  header a:hover { text-decoration: underline; }
   main { max-width: 980px; margin: 0 auto; padding: 24px 16px 60px; }
-  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2.page-title { font-size: 22px; margin: 0 0 4px; }
   .sub { color: var(--muted); margin: 0 0 20px; }
   .card { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin-bottom: 16px; }
-  form { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  form.upload-form { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   button { background: #1f4fbf; color: #fff; border: 0; border-radius: 6px; padding: 9px 16px; font-size: 15px; cursor: pointer; }
+  button.action { background: #1d7a3a; }
+  button.reject { background: #a4262c; }
   .banner { border-radius: 8px; padding: 14px 16px; margin-bottom: 16px; font-weight: 600; font-size: 17px; }
   .SAFE { background: var(--okbg); color: var(--ok); border: 1px solid var(--ok); }
   .REVIEW { background: var(--revbg); color: var(--rev); border: 1px solid var(--rev); }
@@ -27,23 +34,75 @@
   .tag.SAFE { background: var(--okbg); color: var(--ok); border: 0; }
   .tag.REVIEW { background: var(--revbg); color: var(--rev); border: 0; }
   .tag.HOLD { background: var(--holdbg); color: var(--hold); border: 0; }
+  .tag.checked { background: #e0eaff; color: #1f4fbf; }
+  .tag.approved { background: var(--okbg); color: var(--ok); }
+  .tag.rejected { background: var(--holdbg); color: var(--hold); }
+  .tag.pending { background: #f0f0f0; color: #666; }
   h2 { font-size: 16px; margin: 0 0 10px; }
   .note { color: var(--muted); font-size: 13px; }
   .error { color: var(--hold); }
   a { color: #1f4fbf; }
+  .flash { background: #fff4df; border: 1px solid #f0a000; border-radius: 6px; padding: 10px 12px; margin-bottom: 14px; font-size: 14px; }
+  /* Batch upload */
+  #batch-progress { margin-top: 10px; }
+  .progress-bar-wrap { background: #e2e2e2; border-radius: 4px; height: 10px; margin: 8px 0; }
+  .progress-bar { background: #1f4fbf; height: 10px; border-radius: 4px; transition: width 0.3s; }
+  .batch-result-row { padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .batch-result-row:last-child { border-bottom: 0; }
 </style>
 </head>
 <body>
-<main>
+<header>
   <h1>Invoice check</h1>
+  {% if current_user and current_user.is_authenticated %}
+  <div class="user-info">
+    Signed in as <strong>{{ current_user.username }}</strong>
+    ({{ current_user.role }})
+    &nbsp;·&nbsp;
+    <a href="/logout">Log out</a>
+    {% if current_user.role == 'approver' %}
+    &nbsp;·&nbsp;
+    <a href="/export/csv">↓ CSV</a>
+    &nbsp;·&nbsp;
+    <a href="/export/json">↓ JSON</a>
+    {% endif %}
+  </div>
+  {% endif %}
+</header>
+
+<main>
+  <h2 class="page-title">Upload an invoice</h2>
   <p class="sub">Upload a supplier invoice. The tool reads it, checks the numbers, and says what is safe to approve and what needs a person.</p>
 
+  {% with messages = get_flashed_messages() %}
+    {% if messages %}
+      {% for m in messages %}<div class="flash">{{ m }}</div>{% endfor %}
+    {% endif %}
+  {% endwith %}
+
+  <!-- Single-file upload -->
   <div class="card">
-    <form method="post" action="/upload" enctype="multipart/form-data">
+    <h2>Single invoice</h2>
+    <form class="upload-form" method="post" action="/upload" enctype="multipart/form-data">
       <input type="file" name="invoice" accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.txt" required>
       <button type="submit">Check invoice</button>
     </form>
-    <p class="note">PDF, PNG, JPG or TIFF, up to 15 MB. Scanned pages are read with OCR and are marked as such.</p>
+    <p class="note">PDF, PNG, JPG or TIFF, up to 15 MB.</p>
+  </div>
+
+  <!-- Batch upload -->
+  <div class="card">
+    <h2>Batch upload</h2>
+    <form class="upload-form" id="batch-form" enctype="multipart/form-data">
+      <input type="file" name="invoice" id="batch-files" accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.txt,.zip" multiple required>
+      <button type="submit">Upload batch</button>
+    </form>
+    <p class="note">Select multiple files, or one ZIP file containing invoices. Processed in the background.</p>
+    <div id="batch-progress" style="display:none">
+      <div class="progress-bar-wrap"><div class="progress-bar" id="pb" style="width:0%"></div></div>
+      <p class="note" id="batch-status-text">Starting…</p>
+      <div id="batch-results"></div>
+    </div>
   </div>
 
   {% if result %}
@@ -126,13 +185,41 @@
         </table>
       </div>
     {% endif %}
+
+    <!-- Workflow action buttons -->
+    {% if result.id %}
+      {% set inv_status = result.status or "pending" %}
+      {% set inv_decision = result.decision or "" %}
+      <div class="card">
+        <h2>Workflow status: <span class="tag {{ inv_status }}">{{ inv_status }}</span></h2>
+        <p class="note">
+          <a href="/invoice/{{ result.id }}/audit">View audit trail</a>
+        </p>
+        {% if current_user.role == 'clerk' and inv_decision == 'REVIEW' and inv_status not in ('checked', 'approved', 'rejected') %}
+          <form method="post" action="/invoice/{{ result.id }}/action" style="display:inline">
+            <input type="hidden" name="action" value="checked">
+            <button class="action" type="submit">Mark as checked</button>
+          </form>
+        {% endif %}
+        {% if current_user.role == 'approver' and inv_decision != 'HOLD' and inv_status not in ('approved', 'rejected') %}
+          <form method="post" action="/invoice/{{ result.id }}/action" style="display:inline">
+            <input type="hidden" name="action" value="approved">
+            <button class="action" type="submit">Approve</button>
+          </form>
+          <form method="post" action="/invoice/{{ result.id }}/action" style="display:inline; margin-left:8px">
+            <input type="hidden" name="action" value="rejected">
+            <button class="reject" type="submit">Reject</button>
+          </form>
+        {% endif %}
+      </div>
+    {% endif %}
   {% endif %}
 
   <div class="card">
     <h2>Recent invoices</h2>
     {% if recent %}
     <table>
-      <tr><th>#</th><th>File</th><th>Vendor</th><th>Number</th><th class="num">Total</th><th>Decision</th><th>When</th></tr>
+      <tr><th>#</th><th>File</th><th>Vendor</th><th>Number</th><th class="num">Total</th><th>Decision</th><th>Status</th><th>When</th></tr>
       {% for r in recent %}
       <tr>
         <td><a href="/invoice/{{ r.id }}">{{ r.id }}</a></td>
@@ -141,6 +228,7 @@
         <td>{{ r.invoice_number or "—" }}</td>
         <td class="num">{{ r.total or "—" }} {{ r.currency or "" }}</td>
         <td><span class="tag {{ r.decision }}">{{ r.decision }}</span></td>
+        <td><span class="tag {{ r.status or 'pending' }}">{{ r.status or "pending" }}</span></td>
         <td class="note">{{ r.created_at }}</td>
       </tr>
       {% endfor %}
@@ -150,5 +238,62 @@
     {% endif %}
   </div>
 </main>
+
+<script>
+(function () {
+  var form = document.getElementById('batch-form');
+  if (!form) return;
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var fd = new FormData(form);
+    var progressEl = document.getElementById('batch-progress');
+    var pb = document.getElementById('pb');
+    var statusText = document.getElementById('batch-status-text');
+    var resultsEl = document.getElementById('batch-results');
+    progressEl.style.display = 'block';
+    statusText.textContent = 'Uploading…';
+    pb.style.width = '0%';
+    resultsEl.innerHTML = '';
+
+    fetch('/batch_upload', { method: 'POST', body: fd })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (data.error) {
+          statusText.textContent = 'Error: ' + data.error;
+          return;
+        }
+        var jobId = data.job_id;
+        statusText.textContent = 'Processing…';
+        var interval = setInterval(function () {
+          fetch('/batch/' + jobId)
+            .then(function (r) { return r.json(); })
+            .then(function (job) {
+              var pct = job.total > 0 ? Math.round(job.done / job.total * 100) : 0;
+              pb.style.width = pct + '%';
+              statusText.textContent = job.done + ' / ' + job.total + ' done';
+              if (job.done >= job.total) {
+                clearInterval(interval);
+                statusText.textContent = 'Complete — ' + job.total + ' files processed.';
+                resultsEl.innerHTML = '';
+                (job.results || []).forEach(function (r) {
+                  var div = document.createElement('div');
+                  div.className = 'batch-result-row';
+                  var decision = r.decision || 'unknown';
+                  div.innerHTML = '<span class="tag ' + decision + '">' + decision + '</span> '
+                    + (r.original_name || '') + (r.id ? ' — <a href="/invoice/' + r.id + '">#' + r.id + '</a>' : '')
+                    + (r.error ? ' <span class="error">' + r.error + '</span>' : '');
+                  resultsEl.appendChild(div);
+                });
+              }
+            });
+        }, 2000);
+      })
+      .catch(function (err) {
+        statusText.textContent = 'Upload failed: ' + err;
+      });
+  });
+})();
+</script>
 </body>
 </html>

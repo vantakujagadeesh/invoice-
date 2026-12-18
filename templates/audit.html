@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Audit trail — Invoice #{{ invoice_id }}</title>
+<style>
+  :root { --ink:#1b1b1b; --muted:#666; --line:#e2e2e2; }
+  * { box-sizing: border-box; }
+  body { font: 15px/1.45 system-ui, sans-serif; color: var(--ink); margin: 0; background: #fafafa; }
+  main { max-width: 820px; margin: 0 auto; padding: 24px 16px 60px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 13px; color: var(--muted); font-weight: 600; }
+  .note { color: var(--muted); font-size: 13px; }
+  a { color: #1f4fbf; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Audit trail — Invoice #{{ invoice_id }}</h1>
+  <p class="sub"><a href="/invoice/{{ invoice_id }}">← Back to invoice</a></p>
+
+  <div class="card">
+    {% if log %}
+    <table>
+      <tr>
+        <th>When</th>
+        <th>User</th>
+        <th>Action</th>
+        <th>From</th>
+        <th>To</th>
+      </tr>
+      {% for entry in log %}
+      <tr>
+        <td class="note">{{ entry.timestamp }}</td>
+        <td>{{ entry.username or entry.user_id }}</td>
+        <td><strong>{{ entry.action }}</strong></td>
+        <td>{{ entry.from_value or "—" }}</td>
+        <td>{{ entry.to_value or "—" }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+    {% else %}
+    <p class="note">No audit events recorded for this invoice yet.</p>
+    {% endif %}
+  </div>
+</main>
+</body>
+</html>
