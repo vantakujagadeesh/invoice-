@@ -1,0 +1,25 @@
+# Render blueprint: builds the Docker image and runs it as a web service.
+# The free plan is fine for the synthetic-invoice demo. Persistent disk keeps
+# the SQLite register across redeploys (free tier disks are ephemeral-free).
+services:
+  - type: web
+    name: invoice-check
+    runtime: docker
+    plan: starter
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: 8000
+      - key: INVOICECHECK_DATA
+        value: /app/data
+      - key: STORE_PAGES
+        value: "1"
+      # Optional: enable the LLM extractor by setting these in the Render dashboard.
+      # - key: ANTHROPIC_API_KEY
+      #   sync: false
+      # - key: ALLOW_CLOUD_EXTRACTION
+      #   value: "1"
+    disk:
+      name: register-data
+      mountPath: /app/data
+      sizeGB: 1

@@ -150,7 +150,7 @@
     "method": "text-layer",
     "why_expected": "same vendor and invoice number as 01, different file",
     "non_safe_checks": [
-      "Same vendor and invoice number already processed (file 2026-12-18 09:22 UTC, total 595.10 USD). Check before paying."
+      "Same vendor and invoice number already processed (file 2026-12-18 10:28 UTC, total 595.10 USD). Check before paying."
     ],
     "fields": {
       "vendor": "ACME Supplies Ltd",
@@ -171,7 +171,7 @@
     "method": "ocr",
     "why_expected": "scan of 01 (OCR): should match 01 and hold as duplicate",
     "non_safe_checks": [
-      "Same vendor and invoice number already processed (file 2026-12-18 09:22 UTC, total 595.10 USD). Check before paying."
+      "Same vendor and invoice number already processed (file 2026-12-18 10:28 UTC, total 595.10 USD). Check before paying."
     ],
     "fields": {
       "vendor": "ACME Supplies Ltd",
